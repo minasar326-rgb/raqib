@@ -118,12 +118,24 @@ async def execute_scan(url, host, netloc, use_active, criticality="high", exposu
             await progress(step)
 
     t0 = time.time()
-    res = await passive.run_passive(host, url, progress=p)
+    # فحوصات المسارات المكشوفة وFirebase بتحتاج إثبات ملكية (مش فحص سلبي بحت)
+    verified = False
+    if use_active:
+        verified = True
+    else:
+        try:
+            verified, _msg = await verify_ownership(host, netloc)
+        except Exception:
+            verified = False
+    res = await passive.run_passive(host, url, progress=p, allow_probing=verified)
     if not res.get("ok"):
         return {"ok": False, "error": res.get("error", "فشل الفحص")}
     findings = res["findings"]
     meta = res.get("meta", {})
     warnings = []
+    if not verified:
+        warnings.append("فحوصات الملفات المكشوفة وFirebase اتعطّلت لأن ملكية النطاق مش متأكدة. "
+                        "أضف ملف التحقق أو سجل DNS وشغّل الفحص تاني عشان تشغيلها.")
 
     # إعادة تحقق لهيدرز الأمان (Verification pass)
     await p("إعادة تحقق مستقلة")
@@ -151,9 +163,9 @@ async def execute_scan(url, host, netloc, use_active, criticality="high", exposu
     # Evidence + Confidence لكل نتيجة
     await p("تسجيل الأدلة ومستوى الثقة")
     for f in findings:
-        verified = bool(f.verification.get("still_missing") or f.verification.get("rechecked"))
+        rechecked = bool(f.verification.get("still_missing") or f.verification.get("rechecked"))
         deterministic = f.category in ("headers", "tls", "cookies", "dns", "exposure")
-        f.confidence = confidence_for(deterministic, verified or f.category in ("exposure", "secrets", "firebase"))
+        f.confidence = confidence_for(deterministic, rechecked or f.category in ("exposure", "secrets", "firebase"))
         f.evidence_record = make_evidence(
             test_id=f.id,
             request_desc=f"GET {(meta.get('final_url') or url)} [{f.category}]",
@@ -199,6 +211,8 @@ async def execute_scan(url, host, netloc, use_active, criticality="high", exposu
                    "ai_provider": (ordered[0].ai.get("provider") if ordered and ordered[0].ai else "none"),
                    "sources": ["NVD", "FIRST EPSS", "CISA KEV", "Nuclei"]},
         "asset": {"criticality": criticality, "exposure": exposure},
+        "verified": verified,
+        "probed": res.get("probed", False),
     }
     return scan
 

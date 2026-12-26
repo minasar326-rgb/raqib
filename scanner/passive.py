@@ -424,7 +424,7 @@ async def check_dns(client, domain, findings):
 
 
 # ---------------------------------------------------------------- main
-async def run_passive(domain: str, url: str, progress=None):
+async def run_passive(domain: str, url: str, progress=None, allow_probing: bool = False):
     findings = []
     parsed = urlparse(url)
     https_url = url if parsed.scheme == "https" else "https://" + parsed.netloc + parsed.path
@@ -450,12 +450,14 @@ async def run_passive(domain: str, url: str, progress=None):
         check_cookies(resp, findings)
         if progress: await progress("شهادة TLS")
         await asyncio.to_thread(check_tls, parsed.hostname, findings)
-        if progress: await progress("الملفات المكشوفة")
-        await check_exposed(client, base, findings)
+        if allow_probing:
+            if progress: await progress("الملفات المكشوفة (بعد إثبات الملكية)")
+            await check_exposed(client, base, findings)
         if progress: await progress("أسرار الجافاسكريبت")
         await check_js_secrets(client, resp, base, findings)
-        if progress: await progress("إعدادات Firebase")
-        await check_firebase(client, resp, findings)
+        if allow_probing:
+            if progress: await progress("إعدادات Firebase (بعد إثبات الملكية)")
+            await check_firebase(client, resp, findings)
         if progress: await progress("DNS وSPF وDMARC")
         await check_dns(client, parsed.hostname, findings)
         if progress: await progress("الإضافات")
@@ -481,4 +483,4 @@ async def run_passive(domain: str, url: str, progress=None):
         "content_type": headers_out.get("content-type", "—"),
         "headers": headers_out,
     }
-    return {"ok": True, "meta": meta, "findings": findings}
+    return {"ok": True, "meta": meta, "findings": findings, "probed": allow_probing}
