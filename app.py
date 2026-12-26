@@ -268,8 +268,6 @@ async def execute_scan(url, host, netloc, use_active, criticality="high", exposu
         warnings.append("فحوصات الملفات المكشوفة وFirebase اتعطّلت لأن ملكية النطاق مش متأكدة. "
                         "أضف ملف التحقق أو سجل DNS وشغّل الفحص تاني عشان تشغيلها.")
 
-    apply_platform_context(host, findings, warnings)
-
     await p("إعادة تحقق مستقلة")
     try:
         async with httpx.AsyncClient(timeout=12, headers={"User-Agent": passive.UA}) as c:
@@ -293,6 +291,8 @@ async def execute_scan(url, host, netloc, use_active, criticality="high", exposu
         findings.extend(assets.posture_findings(posture))
     except Exception as e:
         warnings.append("تعذّر تقييم البنية التحتية: " + str(e)[:100])
+
+    apply_platform_context(host, findings, warnings)
 
     await p("مطابقة NVD وEPSS وKEV")
     try:
