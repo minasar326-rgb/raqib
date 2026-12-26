@@ -46,6 +46,8 @@ class Finding:
     ai: dict = field(default_factory=dict)
     status: str = "new"                 # new | confirmed | needs_review | false_positive | accepted_risk | fixed | reopened
     verification: dict = field(default_factory=dict)
+    compliance: dict = field(default_factory=dict)
+    exception: dict = field(default_factory=dict)
 
     def to_dict(self):
         return asdict(self)
