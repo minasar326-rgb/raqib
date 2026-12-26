@@ -21,8 +21,13 @@ from scanner.models import sort_findings
 from scanner.report import build_report
 
 BASE = Path(__file__).resolve().parent
-DATA = Path(os.environ.get("RAQIB_DATA", str(BASE / "data")))
-DATA.mkdir(parents=True, exist_ok=True)
+_default_data = "/tmp/raqib-data" if os.environ.get("VERCEL") else str(BASE / "data")
+DATA = Path(os.environ.get("RAQIB_DATA", _default_data))
+try:
+    DATA.mkdir(parents=True, exist_ok=True)
+except Exception:
+    DATA = Path("/tmp")
+    DATA.mkdir(parents=True, exist_ok=True)
 SECRET = os.environ.get("RAQIB_SECRET") or hashlib.sha256(str(BASE).encode()).hexdigest()
 SELF_HOSTED = os.environ.get("RAQIB_SELF_HOSTED", "0") == "1"
 MAX_AI_FINDINGS = int(os.environ.get("RAQIB_MAX_AI", "8"))
@@ -283,4 +288,4 @@ async def robots():
     return "User-agent: *\nDisallow: /api/\n"
 
 
-app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
+app.mount("/static", StaticFiles(directory=str(BASE / "static"), check_dir=False), name="static")
