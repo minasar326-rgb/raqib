@@ -50,11 +50,13 @@ def finding_risk(f, asset_criticality="high", exposure="public", confidence="pro
 
 def site_score(findings, asset_criticality="high", exposure="public"):
     """درجة الموقع 0-100: احتمال مرجّح (مش مجموع) + تفكيك."""
-    if not findings:
-        return {"risk": 0.0, "grade": "لا توجد ملاحظات", "counts": {}, "model": "probabilistic"}
+    if not findings or all(f.get("severity") == "info" for f in findings):
+        return {"risk": 0.0, "grade": "لا توجد ملاحظات تستاهل خطر", "counts": {}, "model": "probabilistic"}
     keep = 1.0
     counts = {}
     for f in findings:
+        if f.get("severity") == "info":
+            continue          # الملاحظات المعلوماتية سياق مش خطر — مش بتدخل في الدرجة
         r = f.get("risk", {})
         s = r.get("score", 0) / 100.0
         keep *= (1.0 - min(0.95, s))
