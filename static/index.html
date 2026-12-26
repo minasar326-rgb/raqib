@@ -10,17 +10,20 @@
  *{box-sizing:border-box}
  body{margin:0;background:linear-gradient(180deg,#0b1016,#0e1620 60%,#0b1016);color:var(--txt);
       font-family:"Segoe UI",system-ui,sans-serif;line-height:1.8;min-height:100vh}
- header{padding:2rem 1rem 1rem;text-align:center}
+ header{padding:1.6rem 1rem .6rem;text-align:center}
  header h1{margin:0;font-size:2rem;letter-spacing:-.5px}
  header .sub{color:var(--muted);font-size:.92rem;margin-top:.35rem}
- main{max-width:64rem;margin:0 auto;padding:1rem}
+ main{max-width:66rem;margin:0 auto;padding:1rem}
  .panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:1.2rem;margin-bottom:1.1rem}
  .row{display:flex;gap:.6rem;flex-wrap:wrap}
- input[type=text]{flex:1;min-width:15rem;background:#0b1016;border:1px solid var(--line);color:var(--txt);
-      border-radius:12px;padding:.85rem 1rem;font-size:1rem;direction:ltr;text-align:left}
- select{background:#0b1016;border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:.6rem}
- button{background:var(--acc);color:#fff;border:0;border-radius:12px;padding:.85rem 1.5rem;font-size:1rem;cursor:pointer}
+ input[type=text],input[type=password],input[type=number]{flex:1;min-width:12rem;background:#0b1016;
+      border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:.8rem 1rem;font-size:1rem;
+      direction:ltr;text-align:left}
+ input[type=text]::placeholder{color:#5b6b7c}
+ select{background:#0b1016;border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:.55rem}
+ button{background:var(--acc);color:#fff;border:0;border-radius:12px;padding:.8rem 1.4rem;font-size:1rem;cursor:pointer}
  button.ghost{background:#182430;border:1px solid var(--line)}
+ button.sm{padding:.4rem .8rem;font-size:.85rem;border-radius:9px}
  button:disabled{opacity:.55;cursor:progress}
  .opts{display:flex;gap:1rem;flex-wrap:wrap;margin-top:.8rem;font-size:.9rem;color:var(--muted);align-items:center}
  .hint{color:var(--muted);font-size:.85rem;margin-top:.6rem}
@@ -43,8 +46,9 @@
      direction:ltr;text-align:left;font-size:.76rem;color:#c9d1d9;white-space:pre-wrap}
  .meta{color:var(--muted);font-size:.74rem;margin-top:.25rem}
  .verify{border-inline-start:3px solid var(--ok);padding-inline-start:.6rem;color:#bfe6c9;font-size:.88rem;margin-top:.3rem}
- table.factors{width:100%;border-collapse:collapse;margin:.6rem 0;font-size:.82rem}
- table.factors th,table.factors td{border-bottom:1px solid var(--line);padding:.3rem;text-align:right}
+ table{width:100%;border-collapse:collapse;margin:.6rem 0;font-size:.84rem}
+ th,td{border-bottom:1px solid var(--line);padding:.45rem;text-align:right}
+ th{color:var(--muted);font-weight:600;font-size:.8rem}
  .prov{color:var(--muted);font-size:.74rem;margin-top:.4rem}
  .steps{background:#0f1620;border:1px dashed var(--line);border-radius:12px;padding:.9rem;margin-top:.8rem}
  .steps code{background:#070c12;padding:.12rem .4rem;border-radius:5px;direction:ltr;display:inline-block}
@@ -57,6 +61,16 @@
  footer{text-align:center;color:var(--muted);font-size:.78rem;padding:2rem 1rem}
  a{color:var(--low)}
  .hidden{display:none}
+ nav{display:flex;gap:.4rem;flex-wrap:wrap;justify-content:center;margin:.6rem auto 0;max-width:66rem;padding:0 1rem}
+ nav button{background:transparent;border:1px solid var(--line);color:var(--muted);padding:.45rem .95rem;
+            border-radius:999px;font-size:.88rem}
+ nav button.on{background:#17263a;color:#dbe8f6;border-color:#2f4a6b}
+ .pill{display:inline-block;border-radius:999px;padding:.05rem .55rem;font-size:.72rem;background:#1d2b3a;color:#c7d6e5}
+ .pill.ok{background:#12301d;color:#7ee2a0}.pill.bad{background:#3a1717;color:#ffb3ad}
+ .pill.warn{background:#332a12;color:#f0c674}
+ .grid2{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+ @media(max-width:640px){.grid2{grid-template-columns:1fr}}
+ .sec-title{font-size:1.05rem;font-weight:700;margin:.2rem 0 .6rem}
 </style>
 </head>
 <body>
@@ -64,206 +78,544 @@
   <h1>رَاقِب</h1>
   <div class="sub">منصة عربية لإدارة سطح الهجوم والمخاطر الأمنية — اكتشاف، دليل، تقييم مخاطر، وإصلاح</div>
 </header>
+<nav>
+  <button data-tab="scan" class="on">الفحص</button>
+  <button data-tab="assets">الأصول</button>
+  <button data-tab="watch">قائمة المتابعة</button>
+  <button data-tab="exc">الاستثناءات</button>
+  <button data-tab="team">الفريق والصلاحيات</button>
+  <button data-tab="int">التكاملات</button>
+</nav>
 <main>
-  <div class="panel" style="background:linear-gradient(160deg,#101a26,#0d141d);border-color:#2a3a4d">
-    <div style="display:flex;gap:1.5rem;flex-wrap:wrap;align-items:center;justify-content:space-between">
-      <div style="max-width:34rem">
-        <div style="font-size:1.35rem;font-weight:700;line-height:1.5">اكتشف · أثبت · قيّم · أصلح</div>
-        <div style="color:var(--muted);font-size:.92rem;margin-top:.4rem">
-          فحص أمني عربي لأصولك: كل نتيجة بدليل قابل للتتبع، درجة خطر مفسّرة بعوامل منفصلة،
-          شرح ذكي بالعربي، وتقرير جاهز للعرض — مع متابعة دورية وكشف التغيّر.
+  <div class="panel" id="authPanel">
+    <div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;justify-content:space-between">
+      <div style="font-size:.9rem;color:var(--muted)" id="authState">مش مسجّل دخول — الحساب بيخلّي الفحوصات والأصول والفريق ليك.</div>
+      <div class="row" id="authForm" style="flex:1;justify-content:flex-end">
+        <input id="authEmail" type="text" placeholder="الإيميل" style="min-width:12rem">
+        <input id="authPass" type="password" placeholder="الباسورد" style="min-width:10rem">
+        <button class="ghost" id="loginBtn">دخول</button>
+        <button id="signupBtn">حساب جديد</button>
+      </div>
+      <div class="row hidden" id="authOn" style="flex:1;justify-content:flex-end">
+        <span class="pill" id="orgPill"></span>
+        <button class="ghost" id="logoutBtn">خروج</button>
+      </div>
+    </div>
+    <div class="hint" id="authHint"></div>
+  </div>
+
+  <!-- ===== الفحص ===== -->
+  <section id="tab-scan">
+    <div class="panel" style="background:linear-gradient(160deg,#101a26,#0d141d);border-color:#2a3a4d">
+      <div style="display:flex;gap:1.5rem;flex-wrap:wrap;align-items:center;justify-content:space-between">
+        <div style="max-width:34rem">
+          <div style="font-size:1.35rem;font-weight:700;line-height:1.5">اكتشف · أثبت · قيّم · أصلح</div>
+          <div style="color:var(--muted);font-size:.92rem;margin-top:.4rem">
+            فحص أمني عربي لأصولك: كل نتيجة بدليل قابل للتتبع، درجة خطر مفسّرة بعوامل منفصلة،
+            شرح ذكي بالعربي، وربط بالمعايير — مع متابعة دورية وكشف التغيّر.
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(7rem,1fr));gap:.5rem;font-size:.8rem;color:var(--muted)">
+          <div class="card">🎯 ٥ أسئلة لكل ثغرة</div>
+          <div class="card">🧾 دليل + بصمة</div>
+          <div class="card">📊 مخاطر ٣ أبعاد</div>
+          <div class="card">📐 OWASP · ASVS · CWE</div>
         </div>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(2,minmax(7rem,1fr));gap:.5rem;font-size:.8rem;color:var(--muted)">
-        <div class="card">🎯 ٥ أسئلة لكل ثغرة</div>
-        <div class="card">🧾 دليل + بصمة</div>
-        <div class="card">📊 مخاطر ٣ أبعاد</div>
-        <div class="card">🤖 شرح بالـAI</div>
+    </div>
+    <div class="panel">
+      <div class="row">
+        <input id="target" type="text" placeholder="example.com" autocomplete="off">
+        <button id="go">ابدأ الفحص</button>
+      </div>
+      <div class="opts">
+        <label>أهمية الأصل:
+          <select id="crit"><option value="critical">حرج</option><option value="high" selected>مهم</option>
+            <option value="medium">متوسط</option><option value="low">منخفض</option></select>
+        </label>
+        <label>مدى التعرض:
+          <select id="exp"><option value="public" selected>عام</option><option value="authenticated">بعد تسجيل دخول</option>
+            <option value="internal">داخلي</option></select>
+        </label>
+        <label>متابعة دورية:
+          <select id="sched"><option value="">بدون</option><option value="6h">كل ٦ ساعات</option>
+            <option value="daily">يومي</option><option value="weekly">أسبوعي</option></select>
+        </label>
+        <label><input type="checkbox" id="active"> فحص نشط (Nuclei) — يحتاج إثبات ملكية</label>
+      </div>
+      <div class="hint">الفحص السلبي بيقرأ بيانات عامة فقط. فحص المسارات الحساسة وFirebase والفحص النشط
+        بيفتحوا بعد إثبات ملكية النطاق (ملف تحقق أو سجل DNS TXT).</div>
+      <div id="verifyBox" class="steps hidden"></div>
+    </div>
+    <div id="status" class="panel hidden"><span class="spinner"></span><span id="statusText">جاري الفحص…</span></div>
+    <div id="result"></div>
+    <div id="history" class="panel hidden"><b style="font-size:.9rem">سجل الفحوصات</b><div class="hist" id="histList"></div></div>
+
+    <div class="panel" id="authzPanel">
+      <div class="sec-title">فحص الصلاحيات بين حسابين (BOLA / IDOR)</div>
+      <div class="hint">بيدخل بحسابين على نفس التطبيق ويعيد طلب نفس الكائن بكليهما. لو الحساب التاني
+        شاف بيانات الأول، دي أخطر ثغرة وصول. محتاج إثبات ملكية النطاق + دور محلل.</div>
+      <div class="row" style="margin-top:.7rem">
+        <input id="azUrl" type="text" placeholder="https://app.example.com" style="min-width:16rem">
+      </div>
+      <div class="grid2" style="margin-top:.6rem">
+        <input id="azA" type="text" placeholder="كوكي الحساب الأول (session=...)" style="min-width:8rem">
+        <input id="azB" type="text" placeholder="كوكي الحساب التاني (session=...)" style="min-width:8rem">
+      </div>
+      <div class="row" style="margin-top:.6rem">
+        <button class="ghost" id="azGo">ابدأ فحص الصلاحيات</button>
+        <span class="hint" style="margin:0">اختياري: ضع روابط الـAPI مفصولة بفاصلة في مكان الكوكي التاني؟ لا — استخدم زر «ابدأ» وهو هيجمع الروابط تلقائيًا.</span>
+      </div>
+      <div id="azOut"></div>
+    </div>
+  </section>
+
+  <!-- ===== الأصول ===== -->
+  <section id="tab-assets" class="hidden">
+    <div class="panel">
+      <div class="sec-title">اكتشاف النطاقات الفرعية وجرد الأصول</div>
+      <div class="hint">الاكتشاف سلبي: سجلات شفافية الشهادات (crt.sh) + DNS، وبعدها زيارة عادية للصفحة
+        الرئيسية لكل نطاق لمعرفة حالته والسيرفر والتقنية.</div>
+      <div class="row" style="margin-top:.7rem">
+        <input id="assetDomain" type="text" placeholder="example.com">
+        <button id="assetGo">اكتشف</button>
+      </div>
+      <div id="assetOut"></div>
+    </div>
+    <div class="panel"><div class="sec-title">الأصول المسجّلة</div><div id="assetList">سجّل دخول لعرض أصول منظمتك.</div></div>
+  </section>
+
+  <!-- ===== المتابعة ===== -->
+  <section id="tab-watch" class="hidden">
+    <div class="panel">
+      <div class="sec-title">قائمة المتابعة والفحص المجدول</div>
+      <div class="hint">كل أصل هنا بيتفحص تلقائيًا حسب الجدول، وأي تغيير بيروح لقنوات التنبيه
+        (Slack / GitHub / Jira / Webhook).</div>
+      <div class="row" style="margin-top:.7rem">
+        <input id="wUrl" type="text" placeholder="example.com">
+        <select id="wSched"><option value="6h">كل ٦ ساعات</option><option value="daily" selected>يومي</option>
+          <option value="weekly">أسبوعي</option></select>
+        <button id="wAdd">أضف للمتابعة</button>
       </div>
     </div>
-  </div>
-  <div class="panel">
-    <div class="row">
-      <input id="target" type="text" placeholder="example.com" autocomplete="off">
-      <button id="go">ابدأ الفحص</button>
-    </div>
-    <div class="opts">
-      <label>أهمية الأصل:
-        <select id="crit"><option value="critical">حرج</option><option value="high" selected>مهم</option>
-        <option value="medium">متوسط</option><option value="low">منخفض</option></select></label>
-      <label>مدى التعرض:
-        <select id="exp"><option value="public" selected>عام</option><option value="authenticated">بعد تسجيل دخول</option>
-        <option value="internal">داخلي</option></select></label>
-      <label><input type="checkbox" id="active"> فحص نشط (Nuclei) — يحتاج إثبات ملكية</label>
-    </div>
-    <div class="hint">الفحص السلبي يقرأ بيانات عامة فقط. الفحص النشط لا يبدأ إلا بعد إثبات ملكية النطاق (ملف تحقق أو سجل DNS).</div>
-    <div id="verifyBox" class="steps hidden"></div>
-  </div>
+    <div class="panel"><div id="wList">سجّل دخول لعرض قائمة المتابعة.</div></div>
+  </section>
 
-  <div class="panel" id="authPanel" style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;justify-content:space-between">
-    <div style="font-size:.9rem;color:var(--muted)" id="authState">مش مسجّل دخول — الحساب بيخلّي سجل الفحوصات وقائمة المتابعة ليك.</div>
-    <div style="display:flex;gap:.5rem;flex-wrap:wrap">
-      <input id="authEmail" type="text" placeholder="الإيميل" style="min-width:12rem;padding:.55rem .8rem;border-radius:10px;border:1px solid var(--line);background:#0b1016;color:var(--txt);direction:ltr">
-      <input id="authPass" type="password" placeholder="الباسورد" style="min-width:10rem;padding:.55rem .8rem;border-radius:10px;border:1px solid var(--line);background:#0b1016;color:var(--txt);direction:ltr">
-      <button class="ghost" id="loginBtn">دخول</button>
-      <button class="ghost" id="signupBtn">حساب جديد</button>
-      <button class="ghost hidden" id="logoutBtn">خروج</button>
+  <!-- ===== الاستثناءات ===== -->
+  <section id="tab-exc" class="hidden">
+    <div class="panel">
+      <div class="sec-title">الاستثناءات (مخاطرة مقبولة بمدة صلاحية)</div>
+      <div class="hint">الاستثناء بيخص نتيجة على أصل، وليه سبب ومسؤول وتاريخ انتهاء. طول ما هو ساري
+        النتيجة بتتستثنى من درجة الخطر وبتفضل ظاهرة في التقرير. بعد الانتهاء بترجع تلقائيًا.</div>
+      <div class="grid2" style="margin-top:.7rem">
+        <input id="exHost" type="text" placeholder="example.com">
+        <input id="exFid" type="text" placeholder="معرّف النتيجة (مثال: header-csp)">
+      </div>
+      <div class="row" style="margin-top:.6rem">
+        <input id="exReason" type="text" placeholder="سبب قبول المخاطرة" style="min-width:18rem">
+        <input id="exDays" type="number" value="30" min="1" max="365" style="min-width:6rem;max-width:7rem">
+        <button id="exAdd">أضف استثناء</button>
+      </div>
+      <div class="hint">تحت كل نتيجة في نتائج الفحص فيه زر «استثناء» بيملا الحقول دي تلقائيًا.</div>
     </div>
-  </div>
+    <div class="panel"><div id="exList">سجّل دخول لعرض الاستثناءات.</div></div>
+  </section>
 
-  <div id="status" class="panel hidden"><span class="spinner"></span><span id="statusText">جاري الفحص…</span></div>
-  <div id="result"></div>
-  <div id="history" class="panel hidden"><b style="font-size:.9rem">سجل الفحوصات على هذا الجهاز</b><div class="hist" id="histList"></div></div>
+  <!-- ===== الفريق ===== -->
+  <section id="tab-team" class="hidden">
+    <div class="panel">
+      <div class="sec-title">الفريق والصلاحيات (RBAC)</div>
+      <div class="hint">كل منظمة فيها أعضاء بأدوار محددة. الصلاحيات بتتطبق على السيرفر مش في الواجهة بس.</div>
+      <div class="row" style="margin-top:.7rem">
+        <input id="mEmail" type="text" placeholder="إيميل العضو (لازم يكون عامل حساب)">
+        <select id="mRole"><option value="viewer">مشاهد</option><option value="developer">مطوّر</option>
+          <option value="analyst">محلل أمني</option><option value="admin">مدير</option></select>
+        <button id="mAdd">أضف عضو</button>
+      </div>
+    </div>
+    <div class="panel"><div id="teamOut">سجّل دخول لعرض أعضاء المنظمة.</div></div>
+  </section>
+
+  <!-- ===== التكاملات ===== -->
+  <section id="tab-int" class="hidden">
+    <div class="panel">
+      <div class="sec-title">التكاملات</div>
+      <div class="hint">اربط المنصة بقنوات فريقك: Slack أو Teams للتنبيه الفوري، GitHub Issues أو Jira
+        لفتح تذكرة لكل تغيير أمني، وWebhook عام لأي نظام تاني. وكمان SARIF لأي خط CI.</div>
+      <div class="row" style="margin-top:.7rem">
+        <select id="intKind">
+          <option value="slack">Slack — Incoming Webhook</option>
+          <option value="teams">Microsoft Teams</option>
+          <option value="github">GitHub Issues</option>
+          <option value="jira">Jira Cloud</option>
+          <option value="webhook">Webhook عام</option>
+        </select>
+        <input id="intCfg" type="text" placeholder="الرابط أو repo أو الإعدادات بصيغة JSON">
+        <button id="intAdd">أضف تكامل</button>
+      </div>
+      <div class="hint" id="intHint">Slack/Teams: رابط الـwebhook. GitHub: <code>{"repo":"owner/name","token":"..."}</code>.
+        Jira: <code>{"base_url":"https://x.atlassian.net","email":"..","token":"..","project_key":"SEC"}</code>.</div>
+      <div class="row" style="margin-top:.5rem"><button class="ghost" id="intTest">جرّب الإرسال</button></div>
+    </div>
+    <div class="panel"><div id="intList">سجّل دخول لعرض التكاملات.</div></div>
+  </section>
 </main>
-<footer>استخدم المنصة على أصولك المصرّحة فقط · المصادر: NVD · FIRST EPSS · CISA KEV · Nuclei · محرك تقييم داخلي</footer>
-
+<footer>
+  رَاقِب — محرك تقييم داخلي · NVD · FIRST EPSS · CISA KEV · Nuclei · OWASP ASVS/WSTG · CWE<br>
+  استخدم المنصة على أصولك المصرّح بها فقط. الفحص النشط وفحص الصلاحيات محتاجين إثبات ملكية.
+</footer>
 <script>
 const API = window.RAQIB_API || "";
+const $ = s => document.querySelector(s);
+const esc = x => String(x==null?"":x).replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
 let TOKEN = localStorage.getItem("raqib_token") || "";
+let ME = null;
+const sevAr={critical:"حرجة",high:"عالية",medium:"متوسطة",low:"منخفضة",info:"معلومة"};
+const confAr={confirmed:"مؤكد",probable:"مرجّح",needs_review:"يحتاج مراجعة"};
+const statusAr={new:"جديدة",confirmed:"مؤكدة",needs_review:"تحتاج مراجعة",false_positive:"إنذار خاطئ",
+  accepted_risk:"مخاطرة مقبولة",fixed:"اتصلحت",reopened:"رجعت"};
+
 function authHeaders(){ return TOKEN ? {"Authorization":"Bearer "+TOKEN} : {}; }
+async function api(path, opts={}){
+  const r = await fetch(API+path, {...opts, headers:{"Content-Type":"application/json", ...authHeaders(), ...(opts.headers||{})}});
+  const txt = await r.text();
+  let d = null; try { d = txt ? JSON.parse(txt) : null; } catch(e){ d = {detail: txt}; }
+  if(!r.ok) throw new Error((d && (d.detail||d.message)) || ("خطأ "+r.status));
+  return d;
+}
+
+/* ---------- المصادقة ---------- */
 function paintAuth(){
   const on = !!TOKEN;
-  $("#authState").textContent = on ? "مسجّل دخول ✅ — سجل الفحوصات باسمك" : "مش مسجّل دخول — الحساب بيخلّي سجل الفحوصات وقائمة المتابعة ليك.";
-  $("#loginBtn").classList.toggle("hidden", on);
-  $("#signupBtn").classList.toggle("hidden", on);
-  $("#logoutBtn").classList.toggle("hidden", !on);
-  $("#authEmail").classList.toggle("hidden", on);
-  $("#authPass").classList.toggle("hidden", on);
+  $("#authForm").classList.toggle("hidden", on);
+  $("#authOn").classList.toggle("hidden", !on);
+  if(on && ME){
+    $("#orgPill").textContent = (ME.org?.name || "منظمة") + " · " + (ME.role_ar || ME.role);
+    $("#authState").innerHTML = "مسجّل دخول: <b>"+esc(ME.user.email)+"</b>";
+  } else if(on){
+    $("#orgPill").textContent = "…";
+  } else {
+    $("#authState").textContent = "مش مسجّل دخول — الحساب بيخلّي الفحوصات والأصول والفريق ليك.";
+  }
+}
+async function loadMe(){
+  if(!TOKEN){ ME=null; paintAuth(); return; }
+  try { ME = await api("/api/me"); localStorage.setItem("raqib_me", JSON.stringify(ME)); }
+  catch(e){ TOKEN=""; localStorage.removeItem("raqib_token"); ME=null; }
+  paintAuth();
 }
 async function doAuth(path){
   const email=$("#authEmail").value.trim(), password=$("#authPass").value;
-  if(!email||!password) return;
-  const r=await fetch(API+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password})});
-  const d=await r.json();
-  if(!r.ok){ $("#authState").textContent = d.detail || "خطأ"; return; }
-  TOKEN=d.token; localStorage.setItem("raqib_token",TOKEN); paintAuth();
-}
-$("#loginBtn").onclick=()=>doAuth("/api/auth/login");
-$("#signupBtn").onclick=()=>doAuth("/api/auth/signup");
-$("#logoutBtn").onclick=()=>{TOKEN="";localStorage.removeItem("raqib_token");paintAuth();};
-paintAuth();
-const $ = s => document.querySelector(s);
-const sevAr={critical:"حرجة",high:"عالية",medium:"متوسطة",low:"منخفضة",info:"معلومة"};
-const sevCls={critical:"crit",high:"high",medium:"med",low:"low",info:"info"};
-const confAr={confirmed:"مؤكد",probable:"مرجّح",needs_review:"يحتاج مراجعة"};
-const esc=x=>String(x==null?"":x).replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
-
-$("#active").addEventListener("change", async e => {
-  const box=$("#verifyBox");
-  if(!e.target.checked){box.classList.add("hidden");return;}
-  const host=($("#target").value||"").trim().replace(/^https?:\/\//,"").replace(/\/.*$/,"");
-  box.classList.remove("hidden");
-  if(!host){box.innerHTML="اكتب النطاق الأول.";return;}
-  box.innerHTML="بنطلع كود التحقق…";
+  if(!email||!password){ $("#authHint").textContent="اكتب الإيميل والباسورد."; return; }
   try{
-    const v=await (await fetch(API+"/api/verify/"+encodeURIComponent(host))).json();
-    box.innerHTML=`<div><b>إثبات ملكية <code>${esc(host)}</code></b> ${v.verified?'<span style="color:var(--ok)">✅ متحقق</span>':''}</div>
-      <div class="meta">الطريقة ١: ملف <code>/.well-known/raqib-verify.txt</code> ومحتواه:</div><pre>${esc(v.token)}</pre>
-      <div class="meta">الطريقة ٢: سجل TXT على <code>_raqib.${esc(host)}</code> بنفس القيمة.</div>`;
-  }catch(err){box.innerHTML="تعذّر جلب كود التحقق.";}
+    const d = await api(path,{method:"POST",body:JSON.stringify({email,password})});
+    TOKEN=d.token; localStorage.setItem("raqib_token",TOKEN);
+    $("#authPass").value=""; $("#authHint").textContent="";
+    await loadMe(); refreshAll();
+  }catch(e){ $("#authHint").textContent = e.message; }
+}
+$("#loginBtn").onclick = ()=>doAuth("/api/auth/login");
+$("#signupBtn").onclick = ()=>doAuth("/api/auth/signup");
+$("#logoutBtn").onclick = ()=>{ TOKEN=""; localStorage.removeItem("raqib_token"); ME=null; paintAuth(); refreshAll(); };
+
+/* ---------- التبويبات ---------- */
+document.querySelectorAll("nav button").forEach(b=>{
+  b.onclick = ()=>{
+    document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on", x===b));
+    ["scan","assets","watch","exc","team","int"].forEach(t=>{
+      $("#tab-"+t).classList.toggle("hidden", t!==b.dataset.tab);
+    });
+  };
 });
 
-$("#go").onclick = async () => {
-  const url=($("#target").value||"").trim(); if(!url) return;
-  const body={url, active:$("#active").checked, criticality:$("#crit").value, exposure:$("#exp").value};
-  $("#result").innerHTML=""; $("#status").classList.remove("hidden"); $("#statusText").textContent="بنفحص الموقع… (ممكن ياخد ١٠–٢٠ ثانية)";
-  $("#go").disabled=true;
+/* ---------- الفحص ---------- */
+$("#target").addEventListener("input", ()=>{ clearTimeout(window._vt); window._vt=setTimeout(showVerify,600); });
+async function showVerify(){
+  const host=($("#target").value||"").trim().replace(/^https?:\/\//,"").replace(/\/.*$/,"");
+  const box=$("#verifyBox");
+  if(!host||!host.includes(".")){ box.classList.add("hidden"); return; }
   try{
-    const r=await fetch(API+"/api/scan",{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify(body)});
-    const data=await r.json();
-    $("#status").classList.add("hidden"); $("#go").disabled=false;
-    if(!r.ok){$("#result").innerHTML=`<div class="panel warn">${esc(data.detail||"خطأ")}</div>`;return;}
-    render(data); saveHistory(data); loadTrend(data.host);
+    const v = await api("/api/verify/"+encodeURIComponent(host));
+    box.classList.remove("hidden");
+    box.innerHTML = `<b>إثبات ملكية ${esc(host)}:</b> ` +
+      (v.verified ? `<span class="pill ok">تم التحقق</span>` :
+       `<span class="pill warn">لسه مش متحقق</span> — ارفع ملف على المسار
+        <code>${esc(v.methods.file.path)}</code> فيه <code>${esc(v.token)}</code>،
+        أو أضف سجل TXT باسم <code>${esc(v.methods.dns.record)}</code> بنفس القيمة.
+        <button class="ghost sm" onclick="reVerify('${esc(host)}')">تحقق تاني</button>`);
+  }catch(e){ box.classList.add("hidden"); }
+}
+async function reVerify(host){
+  const v = await api("/api/verify/"+encodeURIComponent(host));
+  $("#verifyBox").innerHTML = v.verified ? `<span class="pill ok">تم التحقق من ${esc(host)}</span>`
+    : `<span class="pill warn">لسه مش متحقق</span> — راجع الملف أو سجل DNS.`;
+}
+
+$("#go").onclick = async ()=>{
+  const url=($("#target").value||"").trim(); if(!url) return;
+  const body={url, active:$("#active").checked, criticality:$("#crit").value,
+              exposure:$("#exp").value, schedule:$("#sched").value};
+  $("#status").classList.remove("hidden"); $("#statusText").textContent="جاري الفحص…";
+  $("#go").disabled=true; $("#result").innerHTML="";
+  try{
+    const s = await api("/api/scan",{method:"POST",body:JSON.stringify(body)});
+    render(s);
   }catch(e){
-    $("#status").classList.add("hidden"); $("#go").disabled=false;
-    $("#result").innerHTML=`<div class="panel warn">تعذّر الاتصال بالخادم (${esc(e.message)})</div>`;
-  }
+    $("#result").innerHTML = `<div class="panel"><div class="warn">${esc(e.message)}</div></div>`;
+  }finally{ $("#status").classList.add("hidden"); $("#go").disabled=false; }
 };
 
 function render(s){
   const c=s.score?.counts||{}, risk=s.score?.risk??0;
   const color=risk>=75?"var(--crit)":risk>=50?"var(--high)":risk>=25?"var(--med)":"var(--ok)";
   const cards=["critical","high","medium","low","info"].map(k=>
-    `<div class="card"><b style="color:var(--${k==="medium"?"med":k==="critical"?"crit":k})">${c[k]||0}</b><span>${sevAr[k]}</span></div>`).join("");
+    `<div class="card"><b style="color:var(--${k==='critical'?'crit':k==='high'?'high':k==='medium'?'med':k==='low'?'low':'info'})">${c[k]||0}</b><span>${sevAr[k]}</span></div>`).join("");
+  const trend=(s.trend||[]).filter(t=>t.risk!=null).slice(-6).map(t=>`<span>${t.risk}/100</span>`).join("");
   const items=(s.findings||[]).map((f,i)=>{
     const ev=f.evidence_record||{}, a=f.ai||{}, ans=a.answer||{}, r=f.risk||{}, fac=r.factors||{};
+    const comp=f.compliance||{}, ow=comp.owasp||{};
     const frow=(k,l)=>fac[k]?`<tr><td>${l}</td><td>${fac[k].value}</td><td>${fac[k].weight}</td><td>${esc(fac[k].note)}</td></tr>`:"";
-    return `<article class="finding">
-      <div>
-        <span class="tag ${sevCls[f.severity]||"info"}">${sevAr[f.severity]||f.severity}</span>
-        <span class="tag conf">${confAr[f.confidence]||f.confidence}</span>
-        <span class="tag rs">${r.score??"—"}/100</span>
-      </div>
-      <h3>${i+1}. ${esc(f.title)}</h3>
-      ${f.cve?`<div class="meta">${esc(f.cve)} ${f.cvss!=null?"· CVSS "+f.cvss:""} ${f.epss!=null?"· EPSS "+(f.epss*100).toFixed(1)+"%":""} ${f.in_kev?"· <b style='color:var(--crit)'>مستغلة فعليًا (KEV)</b>":""}</div>`:""}
+    const exc=f.exception;
+    return `<div class="finding">
+      <div><span class="tag ${f.severity==='critical'?'crit':f.severity==='high'?'high':f.severity==='medium'?'med':f.severity==='low'?'low':'info'}">${sevAr[f.severity]||f.severity}</span>
+      <span class="tag conf">${confAr[f.confidence]||f.confidence}</span>
+      <span class="tag rs">${r.score??"—"}/100</span>
+      <span class="tag conf">${statusAr[f.status]||f.status||"جديدة"}</span>
+      <b style="font-size:.95rem">${i+1}. ${esc(f.title)}</b></div>
+      <div class="meta">المعايير: OWASP ${esc(ow.id||"—")} ${esc(ow.name||"")} · ASVS ${esc(comp.asvs||"—")} · WSTG ${esc(comp.wstg||"—")} · ${esc(comp.cwe||"—")}</div>
+      ${exc?`<div class="verify"><b>مخاطرة مقبولة</b> — السبب: ${esc(exc.reason)} (تنتهي بعد ${exc.expires_in_days} يوم)</div>`:""}
       <div class="qa"><b>١) إيه المشكلة؟</b> ${esc(a.explanation||f.description||f.title)}</div>
       <div class="qa"><b>٢) فين بالظبط؟</b> <bdi dir="ltr">${esc(ev.request||"")}</bdi></div>
-      <div class="qa"><b>٣) الدليل:</b></div><pre>${esc(ev.response_excerpt||f.evidence)}</pre>
-      <div class="meta">اختبار: ${esc(ev.test)} · وقت: ${esc(ev.detected_at)} · إصدار القاعدة: ${esc(ev.rule_version)} · بصمة: ${esc(ev.content_hash)}</div>
-      <div class="qa"><b>٤) الخطورة والتأثير:</b> ${esc(a.impact||f.impact)}</div>
-      <div class="qa"><b>٥) الحل:</b> ${esc(a.fix||f.fix)}</div>
-      ${ans.verify?`<div class="verify">إزاي تتأكد إنها اتصلحت: ${esc(ans.verify)}</div>`:""}
-      ${a.exploit_concept?`<div class="qa"><b>السيناريو (مفاهيمي):</b> ${esc(a.exploit_concept)}</div>`:""}
-      <details><summary class="meta">تفكيك درجة الخطر</summary>
-        <table class="factors"><thead><tr><th>العامل</th><th>القيمة</th><th>الوزن</th><th>التفسير</th></tr></thead>
-        <tbody>${frow("severity","شدة الثغرة")}${frow("exploitability","احتمالية الاستغلال")}${frow("business_impact","تأثير العمل")}${frow("confidence_multiplier","معامل الثقة")}</tbody></table>
-        <div class="meta">${esc(r.formula||"")}</div>
-      </details>
-      ${(a.references&&a.references.length)?`<div class="meta">مراجع: ${a.references.slice(0,3).map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`).join(" · ")}</div>`:""}
-      <div class="prov">مصدر الشرح: ${esc(a.provider||"—")}</div>
-    </article>`;}).join("");
+      <div class="qa"><b>٣) الدليل:</b><pre>${esc(ev.response_excerpt||f.evidence||"")}</pre>
+        <div class="meta">اختبار: ${esc(ev.test||"")} · بصمة الدليل: ${esc(ev.content_hash||"")}</div></div>
+      <div class="qa"><b>٤) التأثير:</b> ${esc(a.impact||f.impact||"")}</div>
+      <div class="qa"><b>٥) الحل:</b> ${esc(a.fix||f.fix||"")}${ans.verify?`<div class="verify">تحقق: ${esc(ans.verify)}</div>`:""}</div>
+      ${fac.severity?`<table class="factors"><tr><th>العامل</th><th>القيمة</th><th>الوزن</th><th>التفسير</th></tr>
+        ${frow("severity","شدة الثغرة")}${frow("exploitability","احتمالية الاستغلال")}${frow("business_impact","تأثير العمل")}</table>`:""}
+      <div class="meta">مصدر الشرح: ${esc(a.provider||"—")}
+        <button class="ghost sm" onclick="excQuick('${esc(s.host)}','${esc(f.id)}','${esc(f.title).replace(/'/g,"")}','${esc(f.severity)}')">استثناء</button>
+      </div>
+    </div>`;
+  }).join("");
   const warns=(s.warnings||[]).map(w=>`<div class="warn">${esc(w)}</div>`).join("");
-  $("#result").innerHTML=`
+  const post=s.posture&&s.posture.checks?`
+    <div class="panel"><div class="sec-title">وضع البنية التحتية والسحابة — ${esc(s.posture.provider||"غير معروف")} · ${esc(s.posture.grade||"")}</div>
+    <table><tr><th>البند</th><th>الحالة</th><th>التفصيل</th></tr>
+    ${s.posture.checks.map(x=>`<tr><td>${esc(x.title)}</td>
+      <td><span class="pill ${x.status==='pass'?'ok':x.status==='fail'?'bad':'warn'}">${x.status==='pass'?'سليم':x.status==='fail'?'خلل':'مراجعة'}</span></td>
+      <td>${esc(x.detail)}</td></tr>`).join("")}</table></div>`:"";
+  const cs=s.compliance_summary||{};
+  const owRows=((cs.owasp||{}).controls||[]).map(x=>`<tr><td>${esc(x.id)}</td><td>${esc(x.name)}</td><td>${x.count}</td><td>${sevAr[x.worst]||x.worst}</td></tr>`).join("");
+  const compBox=owRows?`<div class="panel"><div class="sec-title">الالتزام بالمعايير — OWASP Top 10</div>
+    <table><tr><th>البند</th><th>الاسم</th><th>عدد النتائج</th><th>أعلى شدة</th></tr>${owRows}</table></div>`:"";
+  $("#result").innerHTML = `
     <div class="panel">
       <div class="hero">
         <div class="gauge" style="color:${color}">${risk}<small>من 100</small></div>
         <div>
           <div style="font-size:1.1rem;font-weight:600">${esc(s.score?.grade||"")}</div>
-          <div class="meta"><bdi dir="ltr">${esc(s.url)}</bdi> · ${esc(s.mode_ar)} · ${s.findings.length} ملاحظة · ${esc(s.duration)}ث · محرك ${esc(s.engine?.engine_version)}</div>
+          <div class="hint" style="margin-top:.2rem">${esc(s.url)} · ${esc(s.mode_ar)} · ${s.duration} ثانية · ملكية: ${s.verified?"متحققة":"غير متحققة"}</div>
+          ${trend?`<div class="hist" style="margin-top:.4rem">اتجاه: ${trend}</div>`:""}
+          ${s.change?`<div class="hint">التغيّر: جديد ${s.change.new} · اتصلح ${s.change.fixed} · لسه موجود ${s.change.reopened}${s.change.risk_prev!=null?` · قبل ${s.change.risk_prev}`:""}</div>`:""}
         </div>
       </div>
       <div class="cards">${cards}</div>
-      ${s.change?`<div class="meta" style="margin-top:.6rem">مقارنة بآخر فحص: <b style="color:var(--crit)">${s.change.new} جديد</b> · <b style="color:var(--ok)">${s.change.fixed} اتصلح</b> · ${s.change.reopened} لسه موجود${s.change.risk_prev!=null?` · الدرجة قبل: ${s.change.risk_prev}`:""}</div>`:""}
+      ${s.score?.excluded?`<div class="hint">${s.score.excluded} نتيجة مستثناة بمخاطرة مقبولة ومش محسوبة في الدرجة.</div>`:""}
       ${warns}
-      <div style="margin-top:1rem;display:flex;gap:.5rem;flex-wrap:wrap">
-        <a href="${API}/api/scan/${s.id}/report" target="_blank"><button class="ghost">تقرير HTML</button></a>
-        <a href="${API}/api/scan/${s.id}/report?download=1"><button class="ghost">تنزيل التقرير</button></a>
-        <a href="${API}/api/scan/${s.id}/json"><button class="ghost">JSON</button></a>
-        <a href="${API}/api/scan/${s.id}/pdf"><button class="ghost">PDF</button></a>
-        <button class="ghost" onclick="window.print()">طباعة / PDF</button>
+      <div class="row" style="margin-top:.8rem">
+        <a class="pill" href="/api/scan/${s.id}/report?view=exec" target="_blank">تقرير تنفيذي</a>
+        <a class="pill" href="/api/scan/${s.id}/report?view=tech" target="_blank">تقرير فني</a>
+        <a class="pill" href="/api/scan/${s.id}/pdf?view=exec" target="_blank">PDF تنفيذي</a>
+        <a class="pill" href="/api/scan/${s.id}/pdf?view=tech" target="_blank">PDF فني</a>
+        <a class="pill" href="/api/scan/${s.id}/sarif" target="_blank">SARIF (CI)</a>
+        <a class="pill" href="/api/scan/${s.id}/json" target="_blank">JSON</a>
       </div>
-    </div>${items||'<div class="panel">مافيش ملاحظات 👌</div>'}`;
+    </div>
+    ${post}${compBox}
+    <div class="panel"><div class="sec-title">الثغرات مرتبة بالأهم (${(s.findings||[]).length})</div>
+      ${items||"<div class='hint'>مافيش ملاحظات في نطاق الفحص ده.</div>"}</div>`;
+  if(s.host) loadTrend(s.host);
 }
-
+function excQuick(host,fid,title,sev){
+  document.querySelector('nav button[data-tab="exc"]').click();
+  $("#exHost").value=host; $("#exFid").value=fid;
+  $("#exReason").value=""; $("#exReason").focus();
+  $("#exList").scrollIntoView({behavior:"smooth",block:"center"});
+  window._excTitle=title; window._excSev=sev;
+}
 async function loadTrend(host){
   try{
-    const r=await fetch(API+"/api/history/"+encodeURIComponent(host));
-    const d=await r.json();
+    const d = await api("/api/history/"+encodeURIComponent(host));
     if(!d.scans||!d.scans.length) return;
-    const pts=d.scans.slice(0,8).reverse();
-    const html=pts.map(x=>`<span>${new Date((x.created||0)*1000).toLocaleDateString("ar-EG")} · ${(x.score||{}).risk}/100</span>`).join("");
     $("#history").classList.remove("hidden");
-    $("#histList").innerHTML=`<div style="width:100%;margin-bottom:.4rem">اتجاه مستوى الأمان (${pts.length} فحص):</div>`+html;
+    $("#histList").innerHTML = d.scans.slice(0,8).map(x=>{
+      const t=new Date((x.created||0)*1000).toLocaleDateString("ar-EG");
+      return `<span>${t} · ${(x.score||{}).risk}/100</span>`;
+    }).join("");
   }catch(e){}
 }
-function saveHistory(s){
+
+/* ---------- الأصول ---------- */
+$("#assetGo").onclick = async ()=>{
+  const domain=($("#assetDomain").value||"").trim(); if(!domain) return;
+  $("#assetOut").innerHTML='<div class="hint"><span class="spinner"></span>بيدوّر في سجلات الشهادات…</div>';
   try{
-    const key="raqib_history";
-    const h=JSON.parse(localStorage.getItem(key)||"[]");
-    h.unshift({t:Date.now(),url:s.url,risk:s.score?.risk,grade:s.score?.grade,n:s.findings.length,id:s.id});
-    localStorage.setItem(key,JSON.stringify(h.slice(0,12)));
-    drawHistory();
-  }catch(e){}
-}
-function drawHistory(){
+    const d = await api("/api/assets/discover",{method:"POST",body:JSON.stringify({domain})});
+    const rows=d.hosts.map(h=>`<tr>
+      <td><bdi dir="ltr">${esc(h.host)}</bdi></td>
+      <td>${h.alive?'<span class="pill ok">شغال</span>':'<span class="pill">مش بيرد</span>'}</td>
+      <td>${esc(h.status||"—")}</td><td>${esc(h.server||"—")}</td>
+      <td>${esc(h.provider||"—")}</td><td>${esc(h.title||"—")}</td></tr>`).join("");
+    $("#assetOut").innerHTML = `<div class="hint">لقينا ${d.found} نطاق فرعي (من ${d.from_ct} في سجلات الشهادات).</div>
+      <table><tr><th>النطاق</th><th>الحالة</th><th>HTTP</th><th>السيرفر</th><th>المزوّد</th><th>العنوان</th></tr>${rows}</table>`;
+    loadAssets();
+  }catch(e){ $("#assetOut").innerHTML=`<div class="warn">${esc(e.message)}</div>`; }
+};
+async function loadAssets(){
+  if(!TOKEN) return;
   try{
-    const h=JSON.parse(localStorage.getItem("raqib_history")||"[]");
-    if(!h.length) return;
-    $("#history").classList.remove("hidden");
-    $("#histList").innerHTML=h.map(x=>`<span>${new Date(x.t).toLocaleString("ar-EG")} · <bdi dir="ltr">${esc(x.url)}</bdi> · ${x.risk}/100 · ${x.n}</span>`).join("");
-  }catch(e){}
+    const d = await api("/api/assets");
+    $("#assetList").innerHTML = d.count? `<table><tr><th>الأصل</th><th>المزوّد</th><th>الحالة</th><th>آخر ظهور</th></tr>
+      ${d.assets.map(a=>`<tr><td><bdi dir="ltr">${esc(a.host)}</bdi></td><td>${esc(a.provider||"—")}</td>
+      <td>${a.alive?'<span class="pill ok">شغال</span>':'<span class="pill">—</span>'}</td>
+      <td>${new Date((a.last_seen||0)*1000).toLocaleDateString("ar-EG")}</td></tr>`).join("")}</table>`
+      : '<div class="hint">مافيش أصول مسجّلة. اكتشف نطاق من فوق.</div>';
+  }catch(e){ $("#assetList").innerHTML=`<div class="warn">${esc(e.message)}</div>`; }
 }
-drawHistory();
+
+/* ---------- المتابعة ---------- */
+$("#wAdd").onclick = async ()=>{
+  try{
+    await api("/api/watchlist",{method:"POST",body:JSON.stringify({url:$("#wUrl").value.trim(),schedule:$("#wSched").value})});
+    $("#wUrl").value=""; loadWatch();
+  }catch(e){ alert(e.message); }
+};
+async function loadWatch(){
+  if(!TOKEN) return;
+  try{
+    const d = await api("/api/watchlist");
+    $("#wList").innerHTML = d.items.length? `<table><tr><th>الأصل</th><th>الجدول</th><th>آخر فحص</th><th>الخطر</th><th>الفحص الجاي</th><th></th></tr>
+      ${d.items.map(i=>`<tr><td><bdi dir="ltr">${esc(i.host)}</bdi></td>
+        <td><select onchange="wPatch('${esc(i.host)}',this.value)">
+          ${["6h","daily","weekly"].map(s=>`<option value="${s}" ${i.schedule===s?"selected":""}>${s==='6h'?'كل ٦ ساعات':s==='daily'?'يومي':'أسبوعي'}</option>`).join("")}
+        </select></td>
+        <td>${i.last_scan?new Date(i.last_scan*1000).toLocaleString("ar-EG"):"—"}</td>
+        <td>${i.last_risk??"—"}</td>
+        <td>${i.due?'<span class="pill warn">مستحق</span>':(i.due_in_hours>0?i.due_in_hours+" ساعة":"—")}</td>
+        <td><button class="ghost sm" onclick="wRun('${esc(i.host)}')">شغّل</button>
+            <button class="ghost sm" onclick="wDel('${esc(i.host)}')">شيل</button></td></tr>`).join("")}</table>`
+      : '<div class="hint">مافيش أصول في المتابعة. ضيف واحد من فوق أو من صفحة الفحص.</div>';
+  }catch(e){ $("#wList").innerHTML=`<div class="warn">${esc(e.message)}</div>`; }
+}
+async function wPatch(host,schedule){ try{ await api("/api/watchlist/"+encodeURIComponent(host),{method:"PATCH",body:JSON.stringify({schedule})}); loadWatch(); }catch(e){ alert(e.message);} }
+async function wRun(host){
+  try{
+    const d = await api("/api/watchlist/"+encodeURIComponent(host)+"/run",{method:"POST"});
+    document.querySelector('nav button[data-tab="scan"]').click();
+    render(d.scan); loadWatch();
+  }catch(e){ alert(e.message); }
+}
+async function wDel(host){ try{ await api("/api/watchlist/"+encodeURIComponent(host),{method:"DELETE"}); loadWatch(); }catch(e){ alert(e.message);} }
+
+/* ---------- الاستثناءات ---------- */
+$("#exAdd").onclick = async ()=>{
+  const body={host:$("#exHost").value.trim(),finding_id:$("#exFid").value.trim(),
+    title:window._excTitle||"",severity:window._excSev||"medium",
+    reason:$("#exReason").value.trim(),days:parseInt($("#exDays").value||"30")};
+  try{ await api("/api/exceptions",{method:"POST",body:JSON.stringify(body)});
+       $("#exReason").value=""; loadExc(); }
+  catch(e){ alert(e.message); }
+};
+async function loadExc(){
+  if(!TOKEN) return;
+  try{
+    const d = await api("/api/exceptions");
+    $("#exList").innerHTML = d.items.length? `<table><tr><th>الأصل</th><th>النتيجة</th><th>السبب</th><th>الحالة</th><th>تنتهي</th><th></th></tr>
+      ${d.items.map(x=>`<tr><td><bdi dir="ltr">${esc(x.host)}</bdi></td>
+        <td><bdi dir="ltr">${esc(x.finding_id)}</bdi><div class="meta">${esc(x.title||"")}</div></td>
+        <td>${esc(x.reason)}</td>
+        <td><span class="pill ${x.active?'warn':'ok'}">${x.active?'ساري':'منتهي'}</span></td>
+        <td>${new Date((x.expires_at||0)*1000).toLocaleDateString("ar-EG")}</td>
+        <td>${x.active?`<button class="ghost sm" onclick="exRevoke('${esc(x.id)}')">إلغاء</button>`:""}</td></tr>`).join("")}</table>`
+      : '<div class="hint">مافيش استثناءات.</div>';
+  }catch(e){ $("#exList").innerHTML=`<div class="warn">${esc(e.message)}</div>`; }
+}
+async function exRevoke(id){ try{ await api("/api/exceptions/"+id,{method:"DELETE"}); loadExc(); }catch(e){ alert(e.message);} }
+
+/* ---------- الفريق ---------- */
+$("#mAdd").onclick = async ()=>{
+  try{ await api("/api/org/members",{method:"POST",body:JSON.stringify({email:$("#mEmail").value.trim(),role:$("#mRole").value})});
+       $("#mEmail").value=""; loadTeam(); }
+  catch(e){ alert(e.message); }
+};
+async function loadTeam(){
+  if(!TOKEN||!ME) return;
+  const roles=ME.org?.roles||[];
+  $("#teamOut").innerHTML = `
+    <div class="sec-title">${esc(ME.org?.name||"")} — ${esc(ME.role_ar||"")}</div>
+    <table><tr><th>العضو</th><th>الدور</th><th></th></tr>
+    ${(ME.org?.members||[]).map(m=>`<tr><td><bdi dir="ltr">${esc(m.email)}</bdi>${m.uid===ME.user.id?' <span class="pill">أنت</span>':''}</td>
+      <td>${m.role==='owner'?`<span class="pill ok">${esc(m.role_ar)}</span>`:
+        `<select onchange="setRole('${esc(m.uid)}',this.value)">${roles.filter(r=>r.id!=='owner').map(r=>`<option value="${r.id}" ${m.role===r.id?"selected":""}>${esc(r.ar)}</option>`).join("")}</select>`}</td>
+      <td>${m.role==='owner'?'':`<button class="ghost sm" onclick="rmMember('${esc(m.uid)}')">شيل</button>`}</td></tr>`).join("")}</table>
+    <div class="sec-title" style="margin-top:1rem">الأدوار والصلاحيات</div>
+    <table><tr><th>الدور</th><th>الوصف</th><th>الصلاحيات</th></tr>
+    ${roles.map(r=>`<tr><td><b>${esc(r.ar)}</b></td><td>${esc(r.desc)}</td><td class="meta">${r.perms.length}</td></tr>`).join("")}</table>`;
+}
+async function setRole(uid,role){ try{ ME=await api("/api/org/members/"+uid,{method:"PATCH",body:JSON.stringify({role})}); ME=await api("/api/me"); loadTeam(); }catch(e){ alert(e.message);} }
+async function rmMember(uid){ try{ await api("/api/org/members/"+uid,{method:"DELETE"}); ME=await api("/api/me"); loadTeam(); }catch(e){ alert(e.message);} }
+
+/* ---------- التكاملات ---------- */
+$("#intAdd").onclick = async ()=>{
+  const kind=$("#intKind").value; let cfg=null;
+  const raw=($("#intCfg").value||"").trim();
+  try{
+    if(kind==="slack"||kind==="teams"||kind==="webhook") cfg={webhook_url:raw, url:raw};
+    else cfg = JSON.parse(raw);
+  }catch(e){ alert("الإعدادات لازم تكون JSON صحيح"); return; }
+  try{ await api("/api/integrations",{method:"POST",body:JSON.stringify({kind,config:cfg})});
+       $("#intCfg").value=""; loadInt(); }
+  catch(e){ alert(e.message); }
+};
+$("#intTest").onclick = async ()=>{
+  try{ const d=await api("/api/integrations/test",{method:"POST"});
+       alert(d.results.length? d.results.map(r=>r.kind+": "+(r.ok?"تم":"فشل ("+r.detail+")")).join("\n") : "مافيش تكاملات مضافة."); }
+  catch(e){ alert(e.message); }
+};
+async function loadInt(){
+  if(!TOKEN) return;
+  try{
+    const d = await api("/api/integrations");
+    $("#intList").innerHTML = d.items.length? `<table><tr><th>النوع</th><th>الاسم</th><th>آخر إرسال</th><th>الحالة</th><th></th></tr>
+      ${d.items.map(i=>`<tr><td>${esc(i.kind_ar)}</td><td>${esc(i.name)}</td>
+        <td>${i.last_sent?new Date(i.last_sent*1000).toLocaleString("ar-EG"):"—"}</td>
+        <td>${i.last_status?`<span class="pill ${i.last_status==='ok'?'ok':'bad'}">${i.last_status==='ok'?'تم':'فشل'}</span>`:"—"}</td>
+        <td><button class="ghost sm" onclick="intDel('${esc(i.id)}')">شيل</button></td></tr>`).join("")}</table>`
+      : '<div class="hint">مافيش تكاملات. ضيف Slack أو GitHub Issues من فوق.</div>';
+  }catch(e){ $("#intList").innerHTML=`<div class="warn">${esc(e.message)}</div>`; }
+}
+async function intDel(id){ try{ await api("/api/integrations/"+id,{method:"DELETE"}); loadInt(); }catch(e){ alert(e.message);} }
+
+/* ---------- فحص الصلاحيات ---------- */
+$("#azGo").onclick = async ()=>{
+  const url=($("#azUrl").value||"").trim();
+  if(!url) return;
+  $("#azOut").innerHTML='<div class="hint"><span class="spinner"></span>بيختبر الصلاحيات…</div>';
+  try{
+    const d = await api("/api/scan/authz",{method:"POST",body:JSON.stringify({url,cookie_a:$("#azA").value,cookie_b:$("#azB").value})});
+    const rows=(d.findings||[]).map(f=>`<div class="finding">
+      <span class="tag crit">${sevAr[f.severity]}</span><b>${esc(f.title)}</b>
+      <div class="qa"><b>الدليل:</b> ${esc(f.evidence)}</div>
+      <div class="qa"><b>الأثر:</b> ${esc(f.impact)}</div>
+      <div class="qa"><b>الحل:</b> ${esc(f.fix)}</div></div>`).join("");
+    $("#azOut").innerHTML = `<div class="hint">اختبرنا ${d.tested} كائن على ${d.host} — ${(d.findings||[]).length} مشكلة.</div>
+      ${rows || '<div class="verify">مافيش كسر تحكم في الوصول في الروابط اللي اتفحصت. ده مؤشر جيد مش ضمان كامل.</div>'}`;
+  }catch(e){ $("#azOut").innerHTML=`<div class="warn">${esc(e.message)}</div>`; }
+};
+
+/* ---------- التشغيل ---------- */
+function refreshAll(){ loadMe().then(()=>{ loadAssets(); loadWatch(); loadExc(); loadTeam(); loadInt(); }); }
+refreshAll();
 </script>
 </body>
 </html>
