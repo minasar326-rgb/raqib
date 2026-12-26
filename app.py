@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Res
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from scanner import passive, active, feeds, ai, store, risk as riskeng
+from scanner import passive, active, feeds, ai, store, accounts, risk as riskeng
 from scanner.evidence import make_evidence, confidence_for, RULE_VERSION, ENGINE_VERSION
 from scanner.models import sort_findings
 from scanner.report import build_report
@@ -37,6 +37,11 @@ app = FastAPI(title="Raqib — منصة إدارة سطح الهجوم", version
 SCANS = {}
 RATE = {}
 MAX_PER_10MIN = int(os.environ.get("RAQIB_RATE", "10"))
+
+
+class AuthReq(BaseModel):
+    email: str
+    password: str
 
 
 class ScanReq(BaseModel):
@@ -225,6 +230,42 @@ async def health():
             "ai": "hf" if ai.HF_TOKEN else ("openai-compatible" if ai.AI_BASE else "knowledge-base")}
 
 
+def current_user(request: Request):
+    auth = request.headers.get("authorization", "")
+    if not auth.lower().startswith("bearer "):
+        return None
+    uid = accounts.verify_token(auth.split(" ", 1)[1].strip(), SECRET)
+    return uid
+
+
+@app.post("/api/auth/signup")
+async def api_signup(req: AuthReq, request: Request):
+    ip = request.client.host if request.client else "?"
+    rate_ok(ip)
+    user, err = await accounts.signup(req.email, req.password)
+    if not user:
+        raise HTTPException(400, err or "تعذّر إنشاء الحساب")
+    return {"user": user, "token": accounts.make_token(user["id"], SECRET)}
+
+
+@app.post("/api/auth/login")
+async def api_login(req: AuthReq, request: Request):
+    ip = request.client.host if request.client else "?"
+    rate_ok(ip)
+    user = await accounts.login(req.email, req.password)
+    if not user:
+        raise HTTPException(401, "الإيميل أو الباسورد غلط")
+    return {"user": user, "token": accounts.make_token(user["id"], SECRET)}
+
+
+@app.get("/api/me")
+async def api_me(request: Request):
+    uid = current_user(request)
+    if not uid:
+        raise HTTPException(401, "مش مسجّل دخول")
+    return {"user_id": uid}
+
+
 @app.get("/api/verify/{host:path}")
 async def verify_info(host: str):
     host = host.strip().lower()
@@ -247,6 +288,7 @@ async def start_scan(req: ScanReq, request: Request):
         if not ok:
             raise HTTPException(403, "الفحص النشط محتاج إثبات ملكية النطاق أولًا. " + msg)
     scan = await execute_scan(url, host, netloc, req.active, req.criticality, req.exposure)
+    scan["owner"] = current_user(request)
     if not scan.get("ok"):
         raise HTTPException(400, scan.get("error", "فشل الفحص"))
     if req.webhook.startswith("https://"):

@@ -101,6 +101,17 @@
     <div id="verifyBox" class="steps hidden"></div>
   </div>
 
+  <div class="panel" id="authPanel" style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;justify-content:space-between">
+    <div style="font-size:.9rem;color:var(--muted)" id="authState">مش مسجّل دخول — الحساب بيخلّي سجل الفحوصات وقائمة المتابعة ليك.</div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+      <input id="authEmail" type="text" placeholder="الإيميل" style="min-width:12rem;padding:.55rem .8rem;border-radius:10px;border:1px solid var(--line);background:#0b1016;color:var(--txt);direction:ltr">
+      <input id="authPass" type="password" placeholder="الباسورد" style="min-width:10rem;padding:.55rem .8rem;border-radius:10px;border:1px solid var(--line);background:#0b1016;color:var(--txt);direction:ltr">
+      <button class="ghost" id="loginBtn">دخول</button>
+      <button class="ghost" id="signupBtn">حساب جديد</button>
+      <button class="ghost hidden" id="logoutBtn">خروج</button>
+    </div>
+  </div>
+
   <div id="status" class="panel hidden"><span class="spinner"></span><span id="statusText">جاري الفحص…</span></div>
   <div id="result"></div>
   <div id="history" class="panel hidden"><b style="font-size:.9rem">سجل الفحوصات على هذا الجهاز</b><div class="hist" id="histList"></div></div>
@@ -109,6 +120,29 @@
 
 <script>
 const API = window.RAQIB_API || "";
+let TOKEN = localStorage.getItem("raqib_token") || "";
+function authHeaders(){ return TOKEN ? {"Authorization":"Bearer "+TOKEN} : {}; }
+function paintAuth(){
+  const on = !!TOKEN;
+  $("#authState").textContent = on ? "مسجّل دخول ✅ — سجل الفحوصات باسمك" : "مش مسجّل دخول — الحساب بيخلّي سجل الفحوصات وقائمة المتابعة ليك.";
+  $("#loginBtn").classList.toggle("hidden", on);
+  $("#signupBtn").classList.toggle("hidden", on);
+  $("#logoutBtn").classList.toggle("hidden", !on);
+  $("#authEmail").classList.toggle("hidden", on);
+  $("#authPass").classList.toggle("hidden", on);
+}
+async function doAuth(path){
+  const email=$("#authEmail").value.trim(), password=$("#authPass").value;
+  if(!email||!password) return;
+  const r=await fetch(API+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password})});
+  const d=await r.json();
+  if(!r.ok){ $("#authState").textContent = d.detail || "خطأ"; return; }
+  TOKEN=d.token; localStorage.setItem("raqib_token",TOKEN); paintAuth();
+}
+$("#loginBtn").onclick=()=>doAuth("/api/auth/login");
+$("#signupBtn").onclick=()=>doAuth("/api/auth/signup");
+$("#logoutBtn").onclick=()=>{TOKEN="";localStorage.removeItem("raqib_token");paintAuth();};
+paintAuth();
 const $ = s => document.querySelector(s);
 const sevAr={critical:"حرجة",high:"عالية",medium:"متوسطة",low:"منخفضة",info:"معلومة"};
 const sevCls={critical:"crit",high:"high",medium:"med",low:"low",info:"info"};
@@ -136,7 +170,7 @@ $("#go").onclick = async () => {
   $("#result").innerHTML=""; $("#status").classList.remove("hidden"); $("#statusText").textContent="بنفحص الموقع… (ممكن ياخد ١٠–٢٠ ثانية)";
   $("#go").disabled=true;
   try{
-    const r=await fetch(API+"/api/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const r=await fetch(API+"/api/scan",{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify(body)});
     const data=await r.json();
     $("#status").classList.add("hidden"); $("#go").disabled=false;
     if(!r.ok){$("#result").innerHTML=`<div class="panel warn">${esc(data.detail||"خطأ")}</div>`;return;}
