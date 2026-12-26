@@ -375,10 +375,17 @@ async def execute_scan(url, host, netloc, use_active, criticality="high", exposu
         score["out_of_control"] = len(ooc)
     owner_only = [d for d in dicts if d.get("control", "owner") == "owner"
                   and d.get("status") != "accepted_risk"]
-    if any(d.get("control", "owner") == "hosting" for d in dicts):
-        score["owner_risk"] = riskeng.site_score(owner_only, criticality, exposure).get("risk")
-        score["hosting_count"] = len([d for d in dicts if d.get("control") == "hosting"])
-        score["owner_count"] = len(owner_only)
+    hosting_only = [d for d in dicts if d.get("control") == "hosting"
+                    and d.get("status") != "accepted_risk"]
+    o = riskeng.site_score(owner_only, criticality, exposure)
+    h = riskeng.site_score(hosting_only, criticality, exposure)
+    score["owner_risk"] = o.get("risk")
+    score["owner_grade"] = o.get("grade")
+    score["owner_counts"] = o.get("counts", {})
+    score["owner_count"] = len(owner_only)
+    score["hosting_risk"] = h.get("risk")
+    score["hosting_grade"] = h.get("grade")
+    score["hosting_count"] = len(hosting_only)
     scan_platform = passive.shared_platform(host)
     scan = {
         "ok": True,
@@ -549,8 +556,10 @@ async def start_scan(req: ScanReq, request: Request):
     try:
         hist = await store.history(host, 2)
         scan["change"] = store.compare(hist[0] if hist else None, scan)
-        scan["trend"] = [{"created": h.get("created"), "risk": (h.get("score") or {}).get("risk")}
-                         for h in reversed(hist)]
+        scan["trend"] = [{"created": x.get("created"),
+                          "risk": (x.get("score") or {}).get("owner_risk",
+                                   (x.get("score") or {}).get("risk"))}
+                         for x in reversed(hist)]
         scan["history_saved"] = await store.save(scan)
     except Exception as e:
         scan["history_saved"] = False

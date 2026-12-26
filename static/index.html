@@ -475,7 +475,8 @@ function fcard(f,i){
   </div>`;
 }
 function render(s){
-  const c=s.score?.counts||{}, risk=s.score?.risk??0;
+  const c=s.score?.owner_counts||s.score?.counts||{};
+  const risk=(s.score?.owner_risk!==undefined&&s.score?.owner_risk!==null)?s.score.owner_risk:(s.score?.risk??0);
   const color=risk>=75?"var(--crit)":risk>=50?"var(--high)":risk>=25?"var(--med)":"var(--ok)";
   const cards=["critical","high","medium","low","info"].map(k=>
     `<div class="card"><b style="color:var(--${k==='critical'?'crit':k==='high'?'high':k==='medium'?'med':k==='low'?'low':'info'})">${c[k]||0}</b><span>${sevAr[k]}</span></div>`).join("");
@@ -484,10 +485,10 @@ function render(s){
   const owner=all.filter(f=>f.control!=="hosting");
   const hosting=all.filter(f=>f.control==="hosting");
   const ownerRisk=s.score?.owner_risk;
-  const split = (ownerRisk===undefined) ? "" : `
+  const split = (ownerRisk===undefined||ownerRisk===null) ? "" : `
     <div class="cards" style="margin-top:.6rem">
-      <div class="card" style="border-color:#2f4a6b"><b style="color:var(--acc)">${ownerRisk}</b><span>خطر في موقعك — تقدر تصلحه (${owner.length} ملاحظة)</span></div>
-      <div class="card"><b style="color:var(--muted)">${s.score?.hosting_count||0}</b><span>إعدادات بتتحكم فيها الاستضافة</span></div>
+      <div class="card" style="border-color:#2f4a6b"><b style="color:var(--acc)">${ownerRisk}</b><span>خطرك — اللي تقدر تصلحه (${owner.length} ملاحظة)</span></div>
+      <div class="card" style="opacity:.75"><b style="color:var(--muted)">${s.score?.hosting_risk??"—"}</b><span>درجة الاستضافة (مش مسؤوليتك) · ${s.score?.hosting_count||0} ملاحظة</span></div>
     </div>`;
   const warns=(s.warnings||[]).map(w=>`<div class="warn">${esc(w)}</div>`).join("");
   const post=s.posture&&s.posture.checks?`
@@ -517,10 +518,10 @@ function render(s){
       <div class="hero">
         <div>
           <div class="gauge" style="color:${color}">${risk}<small>من 100</small></div>
-          <div class="hint" style="margin-top:.2rem">درجة الخطر — كل ما زاد الرقم زاد الخطر</div>
+          <div class="hint" style="margin-top:.2rem">درجة خطرك — كل ما زاد الرقم زاد الخطر</div>
         </div>
         <div>
-          <div style="font-size:1.1rem;font-weight:600">${esc(s.score?.grade||"")}</div>
+          <div style="font-size:1.1rem;font-weight:600">${esc(s.score?.owner_grade||s.score?.grade||"")}</div>
           <div class="hint" style="margin-top:.2rem">${esc(s.url)} · ${esc(s.mode_ar)} · ${s.duration} ثانية · ملكية: ${s.verified?"متحققة":"غير متحققة"}</div>
           ${trend?`<div class="hist" style="margin-top:.4rem">اتجاه: ${trend}</div>`:""}
           ${s.change?`<div class="hint">التغيّر: جديد ${s.change.new} · اتصلح ${s.change.fixed} · لسه موجود ${s.change.reopened}${s.change.risk_prev!=null?` · قبل ${s.change.risk_prev}`:""}</div>`:""}

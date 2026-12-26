@@ -71,15 +71,20 @@ def build_pdf(scan, view="tech") -> bytes:
     pdf.ln(3)
 
     score = scan.get("score", {})
-    risk = score.get("risk", 0)
+    risk = score.get("owner_risk") if score.get("owner_risk") is not None else score.get("risk", 0)
     pdf.set_font("ar", "B", 26)
     col = COLORS["critical"] if risk >= 75 else COLORS["high"] if risk >= 50 else COLORS["medium"] if risk >= 25 else (26, 127, 55)
     pdf.set_text_color(*col)
-    pdf.cell(W, 14, _ar(f"درجة الخطورة {_num(risk)} من 100 — {score.get('grade','')}"), align="R", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(W, 14, _ar(f"درجة خطرك {_num(risk)} من 100 — {score.get('owner_grade') or score.get('grade','')}"), align="R", new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("ar", "", 9)
     pdf.set_text_color(90, 90, 90)
     pdf.set_x(pdf.l_margin)
     pdf.multi_cell(W, 5, _ar("الدرجة من 100 — كل ما زاد الرقم زاد الخطر."), align="R", new_x="LMARGIN", new_y="NEXT")
+    if score.get("hosting_risk") is not None:
+        pdf.set_x(pdf.l_margin)
+        pdf.multi_cell(W, 5, _ar(f"درجة الاستضافة (مش مسؤوليتك ومش داخلة في الرقم): "
+                                 f"{_num(score.get('hosting_risk'))} من 100 — "
+                                 f"{score.get('hosting_count',0)} ملاحظة."), align="R", new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("ar", "", 9)
     pdf.set_text_color(90, 90, 90)
     pdf.set_x(pdf.l_margin)
@@ -169,11 +174,11 @@ def _build_exec(scan) -> bytes:
     pdf.ln(4)
 
     score = scan.get("score", {})
-    risk = score.get("risk", 0)
+    risk = score.get("owner_risk") if score.get("owner_risk") is not None else score.get("risk", 0)
     col = COLORS["critical"] if risk >= 75 else COLORS["high"] if risk >= 50 else COLORS["medium"] if risk >= 25 else (26, 127, 55)
     pdf.set_font("ar", "B", 24)
     pdf.set_text_color(*col)
-    pdf.cell(W, 13, _ar(f"درجة الخطورة {_num(risk)} من 100 — {score.get('grade','')}"), align="R",
+    pdf.cell(W, 13, _ar(f"درجة خطرك {_num(risk)} من 100 — {score.get('owner_grade') or score.get('grade','')}"), align="R",
              new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("ar", "", 9)
     pdf.set_text_color(90, 90, 90)
@@ -191,9 +196,9 @@ def _build_exec(scan) -> bytes:
         pdf.set_font("ar", "", 10)
         pdf.set_text_color(40, 70, 120)
         pdf.set_x(pdf.l_margin)
-        pdf.multi_cell(W, 6, _ar(f"خطر في موقعك: {_num(sc.get('owner_risk'))} من 100 "
-                                 f"({sc.get('owner_count',0)} ملاحظة تقدر تصلحها) · "
-                                 f"إعدادات بتتحكم فيها الاستضافة: {sc.get('hosting_count',0)}"), align="R",
+        pdf.multi_cell(W, 6, _ar(f"خطرك: {_num(sc.get('owner_risk'))} من 100 ({sc.get('owner_count',0)} ملاحظة) · "
+                                 f"درجة الاستضافة: {_num(sc.get('hosting_risk'))} من 100 "
+                                 f"({sc.get('hosting_count',0)} ملاحظة) — مش مسؤوليتك."), align="R",
                        new_x="LMARGIN", new_y="NEXT")
     f_list = sorted(scan.get("findings", []),
                     key=lambda x: (x.get("control", "owner") != "owner",

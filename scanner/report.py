@@ -147,8 +147,8 @@ def _compliance_summary(cs):
 def _exec_body(scan):
     f_list = scan.get("findings", [])
     score = scan.get("score", {})
-    risk = score.get("risk", 0)
-    counts = score.get("counts", {})
+    risk = score.get("owner_risk") if score.get("owner_risk") is not None else score.get("risk", 0)
+    counts = score.get("owner_counts") or score.get("counts", {})
     top = sorted(f_list, key=lambda x: (x.get("control", "owner") != "owner",
                                         -(x.get("risk") or {}).get("score", 0)))[:6]
     cards = "".join(
@@ -178,15 +178,15 @@ def _exec_body(scan):
   <div class="hero">
     <div class="risk" style="color:{_color(risk)}">{_fmt(risk)}<small>من 100</small></div>
     <div>
-      <div style="font-size:1.15rem;font-weight:600">{_e(score.get('grade'))}</div>
-      <div style="font-weight:600">درجة الخطر: {_fmt(risk)} من 100 — كل ما زاد الرقم زاد الخطر</div>
+      <div style="font-size:1.15rem;font-weight:600">{_e(score.get('owner_grade') or score.get('grade'))}</div>
+      <div style="font-weight:600">درجة خطرك: {_fmt(risk)} من 100 — كل ما زاد الرقم زاد الخطر</div>
       <div class="sub" style="margin:0">الدرجة محسوبة من شدة كل نتيجة × احتمالية استغلالها × أهمية الأصل،
       مدموجة باحتمال مركّب. طريقة الحساب موضّحة في التقرير الفني.</div>
       {_spark(scan.get('trend'))}
     </div>
   </div>
   <div class="cards">{cards}</div>
-  {f'<p class="sub"><b>خطر في موقعك: {_fmt(score.get("owner_risk"))} من 100</b> — {score.get("owner_count",0)} ملاحظة تقدر تصلحها · إعدادات بتتحكم فيها الاستضافة: {score.get("hosting_count",0)}</p>' if score.get('owner_risk') is not None else ''}
+  {f'<p class="sub">إعدادات بتتحكم فيها الاستضافة (مش مسؤوليتك): <b>{_fmt(score.get("hosting_risk"))} من 100</b> · {score.get("hosting_count",0)} ملاحظة — مش داخلة في درجة خطرك.</p>' if score.get('hosting_risk') is not None else ''}
   {f'<p class="sub">{exc} نتيجة مستثناة بقرار «مخاطرة مقبولة» ساري ومش محسوبة في الدرجة.</p>' if exc else ''}
   {f'<p class="sub">{ooc} ملاحظة خارج سيطرتك (مسؤولية منصة الاستضافة) ومش محسوبة في الدرجة.</p>' if ooc else ''}
   <h2>أهم المخاطر على الأعمال</h2>
@@ -255,9 +255,10 @@ def _tech_body(scan):
     score = scan.get("score") or {}
     split = ""
     if score.get("owner_risk") is not None:
-        split = (f"<p class='sub'><b>خطر في موقعك: {_fmt(score.get('owner_risk'))} من 100</b> "
-                 f"({len(owner)} ملاحظة تقدر تصلحها) · إعدادات بتتحكم فيها الاستضافة: "
-                 f"{score.get('hosting_count', len(hosting))} — مش داخلة في درجة موقعك.</p>")
+        split = (f"<p class='sub'><b>خطرك: {_fmt(score.get('owner_risk'))} من 100</b> "
+                 f"({len(owner)} ملاحظة تقدر تصلحها) · درجة الاستضافة: "
+                 f"{_fmt(score.get('hosting_risk'))} من 100 ({score.get('hosting_count', len(hosting))} ملاحظة) "
+                 f"— مش مسؤوليتك ومش داخلة في درجة خطرك.</p>")
     return f"""
   {split}
   <h2>ثغرات في موقعك — تقدر تصلحها ({len(owner)})</h2>
@@ -274,8 +275,9 @@ def _tech_body(scan):
 def build_report(scan, view="tech") -> str:
     score = scan.get("score", {})
     target = scan.get("url", "")
-    risk = score.get("risk", 0)
-    counts = score.get("counts", {})
+    risk = score.get("owner_risk") if score.get("owner_risk") is not None else score.get("risk", 0)
+    grade = score.get("owner_grade") or score.get("grade", "")
+    counts = score.get("owner_counts") or score.get("counts", {})
     eng = scan.get("engine", {})
     title = "تقرير إداري تنفيذي" if view == "exec" else "تقرير تقييم أمني فني"
     body = _exec_body(scan) if view == "exec" else _tech_body(scan)
@@ -292,7 +294,7 @@ def build_report(scan, view="tech") -> str:
   <div class="sub">الهدف: <bdi dir="ltr">{_e(target)}</bdi> · التاريخ: {_e(_when(scan.get('created')))} ·
   نوع الفحص: {_e(scan.get('mode_ar','سلبي'))} · المدة: {_e(scan.get('duration','—'))} ثانية ·
   المنظمة: {_e(scan.get('org_name') or '—')}</div>
-  {f'<div class="sub" style="font-weight:600;color:{_color(risk)}">درجة الخطر: {_fmt(risk)} من 100 — كل ما زاد الرقم زاد الخطر ({_e(score.get("grade"))})</div>' if view != 'exec' else ''}
+  {f'<div class="sub" style="font-weight:600;color:{_color(risk)}">درجة خطرك: {_fmt(risk)} من 100 — كل ما زاد الرقم زاد الخطر ({_e(score.get("owner_grade") or score.get("grade"))})</div>' if view != 'exec' else ''}
   {body if view == 'exec' else ''}
   {f'<div class="cards">{cards}</div>' if view != 'exec' else ''}
   {'' if view == 'exec' else body}
