@@ -131,11 +131,25 @@ def rate_ok(ip: str):
     RATE[ip] = hits
 
 
-async def verify_ownership(host: str, netloc: str = None):
+def site_base_path(url: str) -> str:
+    """مسار الموقع جوه النطاق — مثال https://user.github.io/besh/ → /besh/"""
+    p = urlparse(url)
+    path = p.path or "/"
+    if not path.endswith("/"):
+        path = path.rsplit("/", 1)[0] + "/" if "." in path.rsplit("/", 1)[-1] else path + "/"
+    return path
+
+
+async def verify_ownership(host: str, netloc: str = None, base_path: str = "/"):
     token = verify_token(host)
     netloc = netloc or host
-    urls = [f"https://{netloc}/.well-known/raqib-verify.txt",
+    base_path = base_path or "/"
+    if not base_path.endswith("/"):
+        base_path += "/"
+    urls = [f"https://{netloc}{base_path}raqib-verify.txt",
             f"https://{netloc}/raqib-verify.txt",
+            f"https://{netloc}/.well-known/raqib-verify.txt",
+            f"http://{netloc}{base_path}raqib-verify.txt",
             f"http://{netloc}/raqib-verify.txt",
             f"http://{netloc}/.well-known/raqib-verify.txt"]
     async with httpx.AsyncClient(timeout=10, follow_redirects=True, headers={"User-Agent": passive.UA}) as c:
@@ -255,7 +269,7 @@ async def execute_scan(url, host, netloc, use_active, criticality="high", exposu
         verified = True
     else:
         try:
-            verified, _msg = await verify_ownership(host, netloc)
+            verified, _msg = await verify_ownership(host, netloc, site_base_path(url))
         except Exception:
             verified = False
     res = await passive.run_passive(host, url, progress=p, allow_probing=verified)
@@ -480,13 +494,22 @@ async def api_member_remove(uid: str, request: Request):
 
 @app.get("/api/verify/{host:path}")
 async def verify_info(host: str):
-    host = host.strip().lower()
+    raw = host.strip().lower().replace("https://", "").replace("http://", "")
+    base_path = "/"
+    if "/" in raw:
+        netloc, rest = raw.split("/", 1)
+        base_path = "/" + rest
+        if not base_path.endswith("/"):
+            base_path = base_path.rsplit("/", 1)[0] + "/" if "." in base_path.rsplit("/", 1)[-1] else base_path + "/"
+        host = netloc
+    else:
+        host = raw
     token = verify_token(host)
-    ok, msg = await verify_ownership(host)
-    return {"host": host, "token": token, "verified": ok, "message": msg,
+    ok, msg = await verify_ownership(host, None, base_path)
+    return {"host": host, "base_path": base_path, "token": token, "verified": ok, "message": msg,
             "methods": {
-                "file": {"path": "/raqib-verify.txt", "content": token,
-                         "url": f"https://{host}/raqib-verify.txt",
+                "file": {"path": f"{base_path}raqib-verify.txt", "content": token,
+                         "url": f"https://{host}{base_path}raqib-verify.txt",
                          "alt_paths": ["/raqib-verify.txt", "/.well-known/raqib-verify.txt"],
                          "note": "على GitHub Pages: حط الملف في جذر الريبو باسم raqib-verify.txt "
                                  "وخليه باين (مش مخفي) — بيظهر على /raqib-verify.txt فورًا."},
@@ -504,7 +527,7 @@ async def start_scan(req: ScanReq, request: Request):
     if req.active:
         if not c or not orgs.allowed(c["role"], "scan:active"):
             raise HTTPException(403, "الفحص النشط محتاج تسجيل دخول بدور محلل أو أعلى.")
-        ok, msg = await verify_ownership(host, netloc)
+        ok, msg = await verify_ownership(host, netloc, site_base_path(url))
         if not ok:
             raise HTTPException(403, "الفحص النشط محتاج إثبات ملكية النطاق أولًا. " + msg)
     scan = await execute_scan(url, host, netloc, req.active, req.criticality, req.exposure,
@@ -619,7 +642,7 @@ async def report_sarif(scan_id: str):
 async def scan_authz(req: AuthzReq, request: Request):
     c = await ctx(request, "scan:authz")
     url, host, netloc = clean_target(req.url)
-    ok, msg = await verify_ownership(host, netloc)
+    ok, msg = await verify_ownership(host, netloc, site_base_path(url))
     if not ok:
         raise HTTPException(403, "فحص الصلاحيات محتاج إثبات ملكية النطاق أولًا. " + msg)
 

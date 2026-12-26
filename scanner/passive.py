@@ -313,6 +313,18 @@ async def check_js_secrets(client, page_resp, base, findings):
                     continue
                 seen.add(key)
                 masked = val[:10] + "…" + val[-4:] if len(val) > 18 else val[:6] + "…"
+                if pid == "google_api_key":
+                    findings.append(_mk(
+                        f"secret-{pid}-{len(seen)}", "مفتاح Google/Firebase ظاهر في الواجهة", "info", "secrets",
+                        description="مفتاح من نوع AIza (Google/Firebase) في كود الواجهة — ده طبيعي ومتوقع "
+                                    "في أي تطبيق Firebase ويبان لكل زائر بالتصميم.",
+                        evidence=f"{src} :: {masked}",
+                        impact="المفتاح نفسه مش سر. الخطر في قواعد Firestore/RTDB لو مفتوحة، "
+                               "أو لو المفتاح مش مقيّد بنطاقك.",
+                        fix="قيّد المفتاح على نطاقك (HTTP referrers) وفعّل App Check، واتأكد إن قواعد "
+                            "Firestore/RTDB بترفض غير المسجلين.",
+                        refs=["https://firebase.google.com/docs/projects/api-keys"]))
+                    continue
                 findings.append(_mk(
                     f"secret-{pid}-{len(seen)}", f"{label} مكشوف في الجافاسكريبت", sev, "secrets",
                     description="مفتاح/سر مكتوب في كود الواجهة، وأي زائر يقدر يقراه.",
@@ -480,6 +492,13 @@ async def run_passive(domain: str, url: str, progress=None, allow_probing: bool 
         await check_dns(client, parsed.hostname, findings)
         if progress: await progress("الإضافات")
         await run_plugins(Ctx(client, base, parsed.hostname, final_url, resp, findings), progress=progress)
+        if progress: await progress("الزحف على الصفحات وتحليل الجافاسكريبت")
+        try:
+            from . import crawl as _crawl
+            await _crawl.run_crawl(client, base, final_url, resp.text, findings,
+                                   allow_probing=allow_probing, progress=progress)
+        except Exception:
+            pass
         # تحويل HTTP → HTTPS
         try:
             r = await client.get(http_url, follow_redirects=False)
