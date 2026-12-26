@@ -1,0 +1,62 @@
+name: scheduled-scan
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      host:
+        description: "نطاق واحد للفحص (اختياري)"
+        required: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: فحص النطاقات في قائمة المتابعة
+        id: scan
+        env:
+          API: https://raqib-phi.vercel.app
+        run: |
+          set -e
+          HOSTS=$(jq -r '.targets[].host' watchlist.json)
+          if [ -n "${{ github.event.inputs.host }}" ]; then HOSTS="${{ github.event.inputs.host }}"; fi
+          echo "## نتائج الفحص الدوري" >> $GITHUB_STEP_SUMMARY
+          ALERTS=""
+          for H in $HOSTS; do
+            echo "→ $H"
+            RESP=$(curl -s -m 180 -X POST "$API/api/scan" -H 'Content-Type: application/json' \
+                   -d "{\"url\":\"$H\",\"criticality\":\"medium\",\"exposure\":\"public\"}")
+            echo "$RESP" > "/tmp/scan_${H//\//_}.json"
+            RISK=$(echo "$RESP" | jq -r '.score.risk // "?"')
+            N=$(echo "$RESP" | jq -r '.findings | length')
+            NEW=$(echo "$RESP" | jq -r '.change.new // 0')
+            PREV=$(echo "$RESP" | jq -r '.change.risk_prev // "—"')
+            VERIFIED=$(echo "$RESP" | jq -r '.verified')
+            echo "| $H | $RISK/100 | $N ملاحظة | جديد: $NEW | قبل: $PREV | ملكية: $VERIFIED |" >> $GITHUB_STEP_SUMMARY
+            if [ "$NEW" != "0" ] || { [ "$PREV" != "—" ] && [ "$PREV" != "null" ] && \
+               [ "$(python3 -c "print(1 if float('$RISK')-float('$PREV')>=5 else 0)")" = "1" ]; }; then
+              ALERTS="$ALERTS\n- **$H**: $RISK/100، $NEW نتيجة جديدة (كان $PREV)"
+            fi
+          done
+          if [ -n "$ALERTS" ]; then
+            echo "::warning::فيه تغييرات أمنية محتاجة مراجعة"
+            printf "%b" "$ALERTS" > /tmp/alerts.txt
+          fi
+          echo "done"
+
+      - name: تنبيه (Issue) عند وجود تغييرات
+        if: hashFiles('/tmp/alerts.txt') != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TITLE="تغيير أمني في الفحص الدوري ($(date -u +%Y-%m-%d))"
+          BODY="$(printf 'التغييرات المكتشفة في آخر فحص دوري:\n\n')$(cat /tmp/alerts.txt)\n\nالتفاصيل الكاملة في تقرير الفحص على https://raqib-phi.vercel.app"
+          gh issue create --title "$TITLE" --body "$BODY" --label "security" || \
+          gh issue create --title "$TITLE" --body "$BODY"

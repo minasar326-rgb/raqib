@@ -1,0 +1,6 @@
+{
+  "targets": [
+    { "host": "minasar326-rgb.github.io", "criticality": "medium", "exposure": "public", "note": "GitHub Pages — أصول مينا" }
+  ],
+  "alert_on": { "new_findings": 1, "risk_increase": 5 }
+}
