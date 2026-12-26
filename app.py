@@ -11,12 +11,12 @@ from urllib.parse import urlparse
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from scanner import (passive, active, feeds, ai, store, accounts, risk as riskeng,
-                     orgs, exceptions, watchlist, assets, authscan, compliance, integrations, docs)
+                     orgs, exceptions, watchlist, assets, authscan, compliance, integrations, docs, oauth)
 from scanner.evidence import make_evidence, confidence_for, RULE_VERSION, ENGINE_VERSION
 from scanner.models import sort_findings
 from scanner.report import build_report
@@ -34,6 +34,7 @@ SECRET = os.environ.get("RAQIB_SECRET") or hashlib.sha256(str(BASE).encode()).he
 SELF_HOSTED = os.environ.get("RAQIB_SELF_HOSTED", "0") == "1"
 MAX_AI_FINDINGS = int(os.environ.get("RAQIB_MAX_AI", "8"))
 CRON_SECRET = os.environ.get("RAQIB_CRON_SECRET", "")
+PUBLIC = os.environ.get("RAQIB_PUBLIC_URL", "https://raqib-phi.vercel.app")
 
 app = FastAPI(title="Raqib — منصة إدارة سطح الهجوم", version="3.0")
 SCANS = {}
@@ -144,6 +145,12 @@ def site_base_path(url: str) -> str:
 
 
 async def verify_ownership(host: str, netloc: str = None, base_path: str = "/"):
+    try:
+        v = await oauth.verified_host(host)
+        if v:
+            return True, f"تم التحقق من ملكية {host} بحساب GitHub ({v.get('repo')})"
+    except Exception:
+        pass
     token = verify_token(host)
     netloc = netloc or host
     base_path = base_path or "/"
@@ -909,6 +916,104 @@ async def cron_run(request: Request, limit: int = 1, force: int = 0):
                     "risk": (scan.get("score") or {}).get("risk"), "change": ch,
                     "changed": changed, "alerts": sent})
     return {"ran": len(out), "results": out, "remaining": max(0, len(items) - len(out))}
+
+
+
+# ---------------------------- التحقق بحساب GitHub ----------------------------
+
+def _page(title, body, accent="#2f81f7"):
+    return f"""<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
+<style>body{{background:#0b1016;color:#e8eef6;font-family:"Segoe UI",system-ui,sans-serif;
+max-width:34rem;margin:4rem auto;padding:0 1rem;line-height:1.9}}
+h1{{font-size:1.3rem}}a.btn,button{{display:inline-block;background:{accent};color:#fff;border:0;
+border-radius:10px;padding:.6rem 1.1rem;text-decoration:none;font-size:.95rem;cursor:pointer;margin:.25rem}}
+.card{{border:1px solid #233040;border-radius:12px;padding:.8rem 1rem;margin:.6rem 0;background:#121a23;
+display:flex;justify-content:space-between;gap:1rem;align-items:center;flex-wrap:wrap}}
+.muted{{color:#8fa3b8;font-size:.85rem}}code{{direction:ltr;display:inline-block}}</style></head>
+<body><h1>{title}</h1>{body}</body></html>"""
+
+
+@app.get("/api/auth/github/start")
+async def gh_start(host: str = "", site: str = "", back: str = "/"):
+    cfg = await oauth.config()
+    if not cfg.get("client_id"):
+        return HTMLResponse(_page("التحقق بحساب GitHub مش متفعّل",
+                                  "<p class='muted'>السيرفر لسه محتاج إعداد تطبيق GitHub. "
+                                  "استخدم ملف التحقق أو سجل DNS لحد ما يتظبط.</p>"), status_code=503)
+    state = oauth.sign({"host": (host or "").strip().lower(), "site": site or "",
+                        "back": back or "/", "ts": int(time.time())}, SECRET)
+    return RedirectResponse(oauth.authorize_url(cfg["client_id"], state,
+                                                PUBLIC + "/api/auth/github/callback"),
+                            status_code=302)
+
+
+@app.get("/api/auth/github/callback")
+async def gh_callback(code: str = "", state: str = "", error: str = ""):
+    if error:
+        return HTMLResponse(_page("تم إلغاء الربط",
+                                  "<p class='muted'>مفيش تغيير حصل. تقدر تجرب تاني في أي وقت.</p>"
+                                  "<a class='btn' href='/'>رجوع للمنصة</a>"))
+    data = oauth.unsign(state, SECRET)
+    if not data:
+        return HTMLResponse(_page("الطلب انتهت صلاحيته",
+                                  "<p class='muted'>افتح التحقق من صفحة الفحص تاني.</p>"
+                                  "<a class='btn' href='/'>رجوع للمنصة</a>"), status_code=400)
+    cfg = await oauth.config()
+    res, err = await oauth.exchange(cfg["client_id"], cfg["client_secret"], code,
+                                    PUBLIC + "/api/auth/github/callback")
+    if err:
+        return HTMLResponse(_page("تعذّر التحقق", f"<p class='muted'>{err}</p>"
+                                  "<a class='btn' href='/'>رجوع للمنصة</a>"), status_code=400)
+    site = (data.get("site") or "").rstrip("/")
+    items = []
+    for r in res["repos"]:
+        match = r["url"].rstrip("/") == site
+        payload = oauth.sign({"host": data["host"], "repo": r["repo"], "url": r["url"],
+                              "login": res["login"], "ts": int(time.time())}, SECRET)
+        items.append(
+            f"<div class='card'><div><b>{r['name']}</b>"
+            f"<div class='muted'><code>{r['url']}</code></div></div>"
+            f"<form method='post' action='/api/auth/github/claim'>"
+            f"<input type='hidden' name='payload' value='{payload}'>"
+            f"<button>{'أكّد ملكية الموقع ده' if match else 'اختيار'}</button></form></div>")
+    body = (f"<p class='muted'>دخلت كـ <b>{res['login']}</b>. اختر المستودع اللي بينشر الموقع "
+            f"اللي بتفحصه — مفيش ملف هتحتاج تحطه.</p>" + ("".join(items) if items else
+            "<p class='muted'>مفيش مستودعات فيها GitHub Pages في حسابك.</p>"))
+    return HTMLResponse(_page("اختر المستودع", body))
+
+
+@app.post("/api/auth/github/claim")
+async def gh_claim(request: Request):
+    form = await request.form()
+    data = oauth.unsign(str(form.get("payload", "")), SECRET)
+    if not data:
+        return HTMLResponse(_page("الطلب انتهت صلاحيته", "<a class='btn' href='/'>رجوع</a>"),
+                            status_code=400)
+    host = (data.get("host") or "").lower()
+    url = (data.get("url") or "").rstrip("/")
+    if urlparse(url).netloc.lower() != host:
+        return HTMLResponse(_page("المستودع مش بيطابق الموقع",
+                                  "<p class='muted'>المستودع اللي اخترته بينشر موقع تاني. "
+                                  "اختر المستودع اللي بيطلع نفس النطاق.</p>"
+                                  "<a class='btn' href='/'>رجوع</a>"), status_code=400)
+    if host:
+        await oauth.save_verification(host, data.get("repo", ""), data.get("login", ""), host)
+    return HTMLResponse(_page(
+        "تم التحقق ✅",
+        f"<p class='muted'>الموقع <code>{url}</code> بقى متحقّق من ملكيته بحساب GitHub "
+        f"({data.get('repo')}). الفحص المعمّق اتفعّل.</p>"
+        "<p><a class='btn' href='/#scan'>ارجع واعمل فحص</a></p>"))
+
+
+@app.post("/api/oauth/configure")
+async def oauth_configure(request: Request):
+    """إعداد تطبيق GitHub — محمي بتوكن المستودع."""
+    if not cron_ok(request):
+        raise HTTPException(401, "غير مصرّح")
+    body = await request.json()
+    cfg = await oauth.save_config(body.get("client_id", ""), body.get("client_secret", ""))
+    return {"saved": bool(cfg.get("client_id")), "source": cfg.get("source")}
 
 
 # ---------------------------- الواجهة ----------------------------

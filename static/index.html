@@ -337,7 +337,10 @@ async function showVerify(){
   try{
     const v = await api("/api/verify/"+encodeURIComponent(host));
     box.classList.remove("hidden");
-    box.innerHTML = `<b>إثبات ملكية ${esc(host)}:</b> ` +
+    const site = (location.origin ? ($("#target").value.trim().startsWith("http") ? $("#target").value.trim() : "https://"+$("#target").value.trim()) : "");
+    box.innerHTML = `<div style="margin-bottom:.6rem"><a class="pill" style="background:var(--acc);color:#fff;font-size:.9rem;padding:.5rem 1rem" href="/api/auth/github/start?host=${encodeURIComponent(host)}&site=${encodeURIComponent(site)}">🔓 تحقق بحساب GitHub — أسهل طريقة، من غير ملف</a>
+      <span class="hint" style="margin-inline-start:.5rem">تدخل بحسابك وتختار المستودع، والمنصة تتأكد لوحدها.</span></div>
+      <b>أو بإثبات يدوي لـ${esc(host)}:</b> ` +
       (v.verified ? `<span class="pill ok">تم التحقق</span>` :
        `<span class="pill warn">لسه مش متحقق</span> — ارفع ملف على المسار
         <code>${esc(v.methods.file.path)}</code> فيه <code>${esc(v.token)}</code>،
