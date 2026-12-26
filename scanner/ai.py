@@ -69,22 +69,35 @@ async def _hf_chat(prompt: str):
         return None
 
 
+MODEL_CHAIN = [m.strip() for m in os.environ.get(
+    "RAQIB_AI_MODELS",
+    os.environ.get("RAQIB_AI_MODEL", "gemini-3.5-flash-lite") + ",gemini-flash-lite-latest,gemini-3-flash-preview"
+).split(",") if m.strip()]
+
+
 async def _openai_chat(prompt: str):
+    """مزوّد متوافق مع OpenAI (Gemini / Groq / OpenRouter / أي بديل)."""
     if not (AI_BASE and AI_KEY):
         return None
-    try:
-        async with httpx.AsyncClient(timeout=45) as c:
-            r = await c.post(f"{AI_BASE.rstrip('/')}/chat/completions",
-                             headers={"Authorization": f"Bearer {AI_KEY}"},
-                             json={"model": os.environ.get("RAQIB_AI_MODEL", "gpt-4o-mini"),
-                                   "messages": [{"role": "system", "content": SYSTEM},
-                                                {"role": "user", "content": prompt}],
-                                   "temperature": 0.2, "max_tokens": 700})
-            if r.status_code != 200:
-                return None
-            return r.json()["choices"][0]["message"]["content"]
-    except Exception:
-        return None
+    last = None
+    for model in MODEL_CHAIN:
+        try:
+            async with httpx.AsyncClient(timeout=45) as c:
+                r = await c.post(f"{AI_BASE.rstrip('/')}/chat/completions",
+                                 headers={"Authorization": f"Bearer {AI_KEY}"},
+                                 json={"model": model,
+                                       "messages": [{"role": "system", "content": SYSTEM},
+                                                    {"role": "user", "content": prompt}],
+                                       "temperature": 0.2, "max_tokens": 900})
+                if r.status_code == 200:
+                    txt = r.json()["choices"][0]["message"]["content"]
+                    globals()["_USED_MODEL"] = model
+                    return txt
+                last = f"{model}:{r.status_code}"
+        except Exception as e:
+            last = f"{model}:{type(e).__name__}"
+    globals()["_LAST_ERR"] = last
+    return None
 
 
 def _parse_json(txt):
@@ -116,15 +129,18 @@ async def explain(f, meta=None):
         "اكتب JSON فيه explanation, impact, exploit_concept, fix, fix_check, references "
         "(references: روابط موثوقة زي OWASP/MDN لو متأكد منها فقط)."
     )
-    txt = await _hf_chat(prompt) or await _openai_chat(prompt)
+    txt = await _openai_chat(prompt) or await _hf_chat(prompt)
     parsed = _parse_json(txt)
     if parsed:
         out = {k: parsed.get(k) or base[k] for k in base}
         out["references"] = parsed.get("references") or base["references"]
-        out["provider"] = "hf:" + HF_MODEL if HF_TOKEN else "openai-compatible"
+        used = globals().get("_USED_MODEL") or (HF_MODEL if HF_TOKEN else "openai-compatible")
+        out["provider"] = ("hf:" + HF_MODEL) if (HF_TOKEN and not AI_BASE) else ("llm:" + str(used))
     else:
         out = dict(base)
         out["provider"] = "knowledge-base"
+        if globals().get("_LAST_ERR"):
+            out["provider_note"] = "تعذّر الاتصال بالموديل: " + str(globals()["_LAST_ERR"])
     out["answer"] = {
         "what": f.title,
         "where": f"{(meta or {}).get('final_url', '')} — {f.category}",
