@@ -47,6 +47,7 @@ class Finding:
     status: str = "new"                 # new | confirmed | needs_review | false_positive | accepted_risk | fixed | reopened
     verification: dict = field(default_factory=dict)
     compliance: dict = field(default_factory=dict)
+    control: str = "owner"             # owner = تقدر تصلحها، hosting = بتتحكم فيها الاستضافة
     owner_actionable: bool = True      # False لو الإصلاح مش في إيد صاحب الموقع
     out_of_control: str = ""           # سبب إن ده مش في إيده
     exception: dict = field(default_factory=dict)

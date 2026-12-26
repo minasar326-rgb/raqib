@@ -149,7 +149,8 @@ def _exec_body(scan):
     score = scan.get("score", {})
     risk = score.get("risk", 0)
     counts = score.get("counts", {})
-    top = sorted(f_list, key=lambda x: (x.get("risk") or {}).get("score", 0), reverse=True)[:6]
+    top = sorted(f_list, key=lambda x: (x.get("control", "owner") != "owner",
+                                        -(x.get("risk") or {}).get("score", 0)))[:6]
     cards = "".join(
         f'<div class="card"><span class="num" style="color:{BADGE.get(k,"#57606a")}">{counts.get(k,0)}</span>'
         f'<span class="lbl">{_e(SEVERITY_AR[k])}</span></div>'
@@ -185,6 +186,7 @@ def _exec_body(scan):
     </div>
   </div>
   <div class="cards">{cards}</div>
+  {f'<p class="sub"><b>خطر في موقعك: {_fmt(score.get("owner_risk"))} من 100</b> — {score.get("owner_count",0)} ملاحظة تقدر تصلحها · إعدادات بتتحكم فيها الاستضافة: {score.get("hosting_count",0)}</p>' if score.get('owner_risk') is not None else ''}
   {f'<p class="sub">{exc} نتيجة مستثناة بقرار «مخاطرة مقبولة» ساري ومش محسوبة في الدرجة.</p>' if exc else ''}
   {f'<p class="sub">{ooc} ملاحظة خارج سيطرتك (مسؤولية منصة الاستضافة) ومش محسوبة في الدرجة.</p>' if ooc else ''}
   <h2>أهم المخاطر على الأعمال</h2>
@@ -198,10 +200,9 @@ def _exec_body(scan):
 """
 
 
-def _tech_body(scan):
-    f_list = scan.get("findings", [])
-    blocks = []
-    for i, x in enumerate(f_list, 1):
+def _blocks(items, start=1):
+    out = []
+    for i, x in enumerate(items, start):
         sev = x.get("severity", "info")
         conf = x.get("confidence", "probable")
         bits = []
@@ -218,7 +219,7 @@ def _tech_body(scan):
         refs = "".join(f'<li><a href="{_e(r)}">{_e(r)}</a></li>' for r in (ai_d.get("references") or [])[:5])
         ev = x.get("evidence_record") or {}
         exc = x.get("exception")
-        blocks.append(f"""
+        out.append(f"""
     <article class="finding">
       <header>
         <span class="badge" style="background:{BADGE.get(sev,'#57606a')}">{_e(SEVERITY_AR.get(sev,sev))}</span>
@@ -230,7 +231,7 @@ def _tech_body(scan):
       {('<p class="cve">' + " · ".join(bits) + '</p>') if bits else ''}
       {_compliance_rows(x)}
       {('<div class="verify" style="border-color:#b7791f"><b>خارج سيطرتك:</b> ' + _e(x.get('out_of_control')) + '</div>') if x.get('owner_actionable') is False else ''}
-      {f'<div class="verify"><b>مخاطرة مقبولة حتى {_e(_when(exc.get("expires_at")))}</b> — السبب: {_e(exc.get("reason"))}</div>' if exc else ''}
+      {f'<div class="verify"><b>مخاطرة مقبولة حتى {_e(_when(exc.get("expires_at")))}</b> — السبب: {_e(exc.get("reason"))}</div>' if exc and exc.get("id") else ''}
       <div class="qa"><b>١) إيه المشكلة؟</b> {_e(ai_d.get('explanation') or x.get('description') or x.get('title'))}</div>
       <div class="qa"><b>٢) فين بالظبط؟</b> <bdi dir="ltr">{_e(ev.get('request',''))}</bdi></div>
       <div class="qa"><b>٣) الدليل:</b><pre>{_e(ev.get('response_excerpt') or x.get('evidence'))}</pre>
@@ -244,10 +245,25 @@ def _tech_body(scan):
       {('<div class="qa"><b>مراجع:</b><ul>' + refs + '</ul></div>') if refs else ''}
       <div class="prov">مصدر الشرح: {_e(ai_d.get('provider','—'))}</div>
     </article>""")
+    return "".join(out)
 
+
+def _tech_body(scan):
+    f_list = scan.get("findings", [])
+    owner = [x for x in f_list if x.get("control", "owner") == "owner"]
+    hosting = [x for x in f_list if x.get("control") == "hosting"]
+    score = scan.get("score") or {}
+    split = ""
+    if score.get("owner_risk") is not None:
+        split = (f"<p class='sub'><b>خطر في موقعك: {_fmt(score.get('owner_risk'))} من 100</b> "
+                 f"({len(owner)} ملاحظة تقدر تصلحها) · إعدادات بتتحكم فيها الاستضافة: "
+                 f"{score.get('hosting_count', len(hosting))} — مش داخلة في درجة موقعك.</p>")
     return f"""
-  <h2>الثغرات مرتبة بالأهم</h2>
-  {''.join(blocks) if blocks else '<p>مافيش ملاحظات في نطاق الفحص ده.</p>'}
+  {split}
+  <h2>ثغرات في موقعك — تقدر تصلحها ({len(owner)})</h2>
+  {_blocks(owner) if owner else '<p>مافيش حاجة في كودك أو إعداداتك محتاجة إصلاح في النطاق ده.</p>'}
+  <h2>إعدادات بتتحكم فيها الاستضافة ({len(hosting)})</h2>
+  {('<p class="sub">دي بتتبعت من السيرفر اللي مستضيف الموقع مش من كودك. الحل الكامل دومين خاص + استضافة تتحكم في الهيدرز.</p>' + _blocks(hosting, len(owner) + 1)) if hosting else '<p>مافيش.</p>'}
   <h2>وضع البنية التحتية والسحابة</h2>
   {_posture_table(scan.get('posture'))}
   <h2>ربط المعايير (OWASP / ASVS / WSTG / CWE)</h2>

@@ -135,6 +135,8 @@ async def verify_ownership(host: str, netloc: str = None):
     token = verify_token(host)
     netloc = netloc or host
     urls = [f"https://{netloc}/.well-known/raqib-verify.txt",
+            f"https://{netloc}/raqib-verify.txt",
+            f"http://{netloc}/raqib-verify.txt",
             f"http://{netloc}/.well-known/raqib-verify.txt"]
     async with httpx.AsyncClient(timeout=10, follow_redirects=True, headers={"User-Agent": passive.UA}) as c:
         for u in urls:
@@ -163,6 +165,8 @@ def apply_platform_context(host, findings, warnings):
         return 0
     n = 0
     for f in findings:
+        if f.category in ("headers", "tls", "server", "dns"):
+            f.control = "hosting"
         if f.category == "dns" and f.id.startswith("dns-") and f.severity != "info":
             f.owner_actionable = False
             f.out_of_control = (f"النطاق الأساسي {platform} مش ملكك — سجلات البريد وDNS "
@@ -338,6 +342,12 @@ async def execute_scan(url, host, netloc, use_active, criticality="high", exposu
     ooc = [d for d in dicts if not d.get("owner_actionable", True)]
     if ooc:
         score["out_of_control"] = len(ooc)
+    owner_only = [d for d in dicts if d.get("control", "owner") == "owner"
+                  and d.get("status") != "accepted_risk"]
+    if any(d.get("control", "owner") == "hosting" for d in dicts):
+        score["owner_risk"] = riskeng.site_score(owner_only, criticality, exposure).get("risk")
+        score["hosting_count"] = len([d for d in dicts if d.get("control") == "hosting"])
+        score["owner_count"] = len(owner_only)
     scan_platform = passive.shared_platform(host)
     scan = {
         "ok": True,
@@ -468,8 +478,11 @@ async def verify_info(host: str):
     ok, msg = await verify_ownership(host)
     return {"host": host, "token": token, "verified": ok, "message": msg,
             "methods": {
-                "file": {"path": "/.well-known/raqib-verify.txt", "content": token,
-                         "url": f"https://{host}/.well-known/raqib-verify.txt"},
+                "file": {"path": "/raqib-verify.txt", "content": token,
+                         "url": f"https://{host}/raqib-verify.txt",
+                         "alt_paths": ["/raqib-verify.txt", "/.well-known/raqib-verify.txt"],
+                         "note": "على GitHub Pages: حط الملف في جذر الريبو باسم raqib-verify.txt "
+                                 "وخليه باين (مش مخفي) — بيظهر على /raqib-verify.txt فورًا."},
                 "dns": {"record": f"_raqib.{host}", "type": "TXT", "content": token}}}
 
 

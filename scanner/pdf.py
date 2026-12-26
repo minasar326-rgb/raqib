@@ -186,8 +186,18 @@ def _build_exec(scan) -> bytes:
              align="R", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(2)
 
+    sc = scan.get("score") or {}
+    if sc.get("owner_risk") is not None:
+        pdf.set_font("ar", "", 10)
+        pdf.set_text_color(40, 70, 120)
+        pdf.set_x(pdf.l_margin)
+        pdf.multi_cell(W, 6, _ar(f"خطر في موقعك: {_num(sc.get('owner_risk'))} من 100 "
+                                 f"({sc.get('owner_count',0)} ملاحظة تقدر تصلحها) · "
+                                 f"إعدادات بتتحكم فيها الاستضافة: {sc.get('hosting_count',0)}"), align="R",
+                       new_x="LMARGIN", new_y="NEXT")
     f_list = sorted(scan.get("findings", []),
-                    key=lambda x: (x.get("risk") or {}).get("score", 0), reverse=True)[:6]
+                    key=lambda x: (x.get("control", "owner") != "owner",
+                                   -(x.get("risk") or {}).get("score", 0)))[:6]
     pdf.set_font("ar", "B", 12)
     pdf.set_text_color(30, 30, 30)
     pdf.cell(W, 8, _ar("أهم المخاطر على الأعمال"), align="R", new_x="LMARGIN", new_y="NEXT")

@@ -365,39 +365,49 @@ $("#go").onclick = async ()=>{
   }finally{ $("#status").classList.add("hidden"); $("#go").disabled=false; }
 };
 
+function fcard(f,i){
+  const ev=f.evidence_record||{}, a=f.ai||{}, ans=a.answer||{}, r=f.risk||{}, fac=r.factors||{};
+  const comp=f.compliance||{}, ow=comp.owasp||{};
+  const exc=(f.exception&&f.exception.id)?f.exception:null;
+  const frow=(k,l)=>fac[k]?`<tr><td>${l}</td><td>${fac[k].value}</td><td>${fac[k].weight}</td><td>${esc(fac[k].note)}</td></tr>`:"";
+  const sevCls=f.severity==='critical'?'crit':f.severity==='high'?'high':f.severity==='medium'?'med':f.severity==='low'?'low':'info';
+  return `<div class="finding">
+    <div><span class="tag ${sevCls}">${sevAr[f.severity]||f.severity}</span>
+    <span class="tag conf">${confAr[f.confidence]||f.confidence}</span>
+    <span class="tag rs">${r.score??"—"}/100</span>
+    <span class="tag conf">${statusAr[f.status]||f.status||"جديدة"}</span>
+    <b style="font-size:.95rem">${i}. ${esc(f.title)}</b></div>
+    <div class="meta">المعايير: OWASP ${esc(ow.id||"—")} ${esc(ow.name||"")} · ASVS ${esc(comp.asvs||"—")} · WSTG ${esc(comp.wstg||"—")} · ${esc(comp.cwe||"—")}</div>
+    ${f.owner_actionable===false?`<div class="hint" style="color:var(--high)">⚠️ خارج سيطرتك — ${esc(f.out_of_control||"")}</div>`:""}
+    ${exc?`<div class="verify"><b>مخاطرة مقبولة</b> — السبب: ${esc(exc.reason)} (تنتهي بعد ${exc.expires_in_days} يوم)</div>`:""}
+    <div class="qa"><b>١) إيه المشكلة؟</b> ${esc(a.explanation||f.description||f.title)}</div>
+    <div class="qa"><b>٢) فين بالظبط؟</b> <bdi dir="ltr">${esc(ev.request||"")}</bdi></div>
+    <div class="qa"><b>٣) الدليل:</b><pre>${esc(ev.response_excerpt||f.evidence||"")}</pre>
+      <div class="meta">اختبار: ${esc(ev.test||"")} · بصمة الدليل: ${esc(ev.content_hash||"")}</div></div>
+    <div class="qa"><b>٤) التأثير:</b> ${esc(a.impact||f.impact||"")}</div>
+    <div class="qa"><b>٥) الحل:</b> ${esc(a.fix||f.fix||"")}${ans.verify?`<div class="verify">تحقق: ${esc(ans.verify)}</div>`:""}</div>
+    ${fac.severity?`<table class="factors"><tr><th>العامل</th><th>القيمة</th><th>الوزن</th><th>التفسير</th></tr>
+      ${frow("severity","شدة الثغرة")}${frow("exploitability","احتمالية الاستغلال")}${frow("business_impact","تأثير العمل")}</table>`:""}
+    <div class="meta">مصدر الشرح: ${esc(a.provider||"—")}
+      <button class="ghost sm" onclick="excQuick('${esc(f.__host||"")}','${esc(f.id)}','${esc(f.title).replace(/'/g,"")}','${esc(f.severity)}')">استثناء</button>
+    </div>
+  </div>`;
+}
 function render(s){
   const c=s.score?.counts||{}, risk=s.score?.risk??0;
   const color=risk>=75?"var(--crit)":risk>=50?"var(--high)":risk>=25?"var(--med)":"var(--ok)";
   const cards=["critical","high","medium","low","info"].map(k=>
     `<div class="card"><b style="color:var(--${k==='critical'?'crit':k==='high'?'high':k==='medium'?'med':k==='low'?'low':'info'})">${c[k]||0}</b><span>${sevAr[k]}</span></div>`).join("");
   const trend=(s.trend||[]).filter(t=>t.risk!=null).slice(-6).map(t=>`<span>${t.risk}/100</span>`).join("");
-  const items=(s.findings||[]).map((f,i)=>{
-    const ev=f.evidence_record||{}, a=f.ai||{}, ans=a.answer||{}, r=f.risk||{}, fac=r.factors||{};
-    const comp=f.compliance||{}, ow=comp.owasp||{};
-    const frow=(k,l)=>fac[k]?`<tr><td>${l}</td><td>${fac[k].value}</td><td>${fac[k].weight}</td><td>${esc(fac[k].note)}</td></tr>`:"";
-    const exc=(f.exception&&f.exception.id)?f.exception:null;
-    return `<div class="finding">
-      <div><span class="tag ${f.severity==='critical'?'crit':f.severity==='high'?'high':f.severity==='medium'?'med':f.severity==='low'?'low':'info'}">${sevAr[f.severity]||f.severity}</span>
-      <span class="tag conf">${confAr[f.confidence]||f.confidence}</span>
-      <span class="tag rs">${r.score??"—"}/100</span>
-      <span class="tag conf">${statusAr[f.status]||f.status||"جديدة"}</span>
-      <b style="font-size:.95rem">${i+1}. ${esc(f.title)}</b></div>
-      <div class="meta">المعايير: OWASP ${esc(ow.id||"—")} ${esc(ow.name||"")} · ASVS ${esc(comp.asvs||"—")} · WSTG ${esc(comp.wstg||"—")} · ${esc(comp.cwe||"—")}</div>
-      ${f.owner_actionable===false?`<div class="hint" style="color:var(--high)">⚠️ خارج سيطرتك — ${esc(f.out_of_control||"")}</div>`:""}
-      ${exc?`<div class="verify"><b>مخاطرة مقبولة</b> — السبب: ${esc(exc.reason)} (تنتهي بعد ${exc.expires_in_days} يوم)</div>`:""}
-      <div class="qa"><b>١) إيه المشكلة؟</b> ${esc(a.explanation||f.description||f.title)}</div>
-      <div class="qa"><b>٢) فين بالظبط؟</b> <bdi dir="ltr">${esc(ev.request||"")}</bdi></div>
-      <div class="qa"><b>٣) الدليل:</b><pre>${esc(ev.response_excerpt||f.evidence||"")}</pre>
-        <div class="meta">اختبار: ${esc(ev.test||"")} · بصمة الدليل: ${esc(ev.content_hash||"")}</div></div>
-      <div class="qa"><b>٤) التأثير:</b> ${esc(a.impact||f.impact||"")}</div>
-      <div class="qa"><b>٥) الحل:</b> ${esc(a.fix||f.fix||"")}${ans.verify?`<div class="verify">تحقق: ${esc(ans.verify)}</div>`:""}</div>
-      ${fac.severity?`<table class="factors"><tr><th>العامل</th><th>القيمة</th><th>الوزن</th><th>التفسير</th></tr>
-        ${frow("severity","شدة الثغرة")}${frow("exploitability","احتمالية الاستغلال")}${frow("business_impact","تأثير العمل")}</table>`:""}
-      <div class="meta">مصدر الشرح: ${esc(a.provider||"—")}
-        <button class="ghost sm" onclick="excQuick('${esc(s.host)}','${esc(f.id)}','${esc(f.title).replace(/'/g,"")}','${esc(f.severity)}')">استثناء</button>
-      </div>
+  const all=(s.findings||[]).map(f=>({...f,__host:s.host}));
+  const owner=all.filter(f=>f.control!=="hosting");
+  const hosting=all.filter(f=>f.control==="hosting");
+  const ownerRisk=s.score?.owner_risk;
+  const split = (ownerRisk===undefined) ? "" : `
+    <div class="cards" style="margin-top:.6rem">
+      <div class="card" style="border-color:#2f4a6b"><b style="color:var(--acc)">${ownerRisk}</b><span>خطر في موقعك — تقدر تصلحه (${owner.length} ملاحظة)</span></div>
+      <div class="card"><b style="color:var(--muted)">${s.score?.hosting_count||0}</b><span>إعدادات بتتحكم فيها الاستضافة</span></div>
     </div>`;
-  }).join("");
   const warns=(s.warnings||[]).map(w=>`<div class="warn">${esc(w)}</div>`).join("");
   const post=s.posture&&s.posture.checks?`
     <div class="panel"><div class="sec-title">وضع البنية التحتية والسحابة — ${esc(s.posture.provider||"غير معروف")} · ${esc(s.posture.grade||"")}</div>
@@ -409,6 +419,18 @@ function render(s){
   const owRows=((cs.owasp||{}).controls||[]).map(x=>`<tr><td>${esc(x.id)}</td><td>${esc(x.name)}</td><td>${x.count}</td><td>${sevAr[x.worst]||x.worst}</td></tr>`).join("");
   const compBox=owRows?`<div class="panel"><div class="sec-title">الالتزام بالمعايير — OWASP Top 10</div>
     <table><tr><th>البند</th><th>الاسم</th><th>عدد النتائج</th><th>أعلى شدة</th></tr>${owRows}</table></div>`:"";
+  const ownerBox = owner.length ? `<div class="panel" style="border-color:#2f4a6b">
+      <div class="sec-title">ثغرات في موقعك — تقدر تصلحها (${owner.length})</div>
+      <div class="hint">دي اللي في إيدك: كل واحدة ليها خطوة محددة وكود جاهز.</div>
+      ${owner.map((f,i)=>fcard(f,i+1)).join("")}</div>`
+    : `<div class="panel" style="border-color:#2f6b47"><div class="sec-title">ثغرات في موقعك — تقدر تصلحها</div>
+       <div class="verify">مافيش حاجة في كودك أو إعداداتك محتاجة إصلاح في النطاق ده.</div></div>`;
+  const hostingBox = hosting.length ? `<div class="panel">
+      <div class="sec-title">إعدادات بتتحكم فيها الاستضافة (${hosting.length})</div>
+      <div class="hint">دي مش من كودك — بتتبعت من السيرفر اللي مستضيف الموقع. لو الموقع على استضافة مشتركة زي GitHub Pages،
+      الحل الكامل دومين خاص + استضافة تتحكم في الهيدرز. اللي تقدر تعمله دلوقتي: جزء من الحماية من داخل الصفحة.</div>
+      ${hosting.map((f,i)=>fcard(f,i+1)).join("")}</div>`
+    : "";
   $("#result").innerHTML = `
     <div class="panel">
       <div class="hero">
@@ -424,8 +446,8 @@ function render(s){
         </div>
       </div>
       <div class="cards">${cards}</div>
+      ${split}
       ${s.score?.excluded?`<div class="hint">${s.score.excluded} نتيجة مستثناة بمخاطرة مقبولة ومش محسوبة في الدرجة.</div>`:""}
-      ${s.score?.out_of_control?`<div class="hint">${s.score.out_of_control} ملاحظة خارج سيطرتك (مسؤولية منصة الاستضافة) ومش محسوبة في الدرجة.</div>`:""}
       ${warns}
       <div class="row" style="margin-top:.8rem">
         <a class="pill" href="/api/scan/${s.id}/report?view=exec" target="_blank">تقرير تنفيذي</a>
@@ -436,11 +458,10 @@ function render(s){
         <a class="pill" href="/api/scan/${s.id}/json" target="_blank">JSON</a>
       </div>
     </div>
-    ${post}${compBox}
-    <div class="panel"><div class="sec-title">الثغرات مرتبة بالأهم (${(s.findings||[]).length})</div>
-      ${items||"<div class='hint'>مافيش ملاحظات في نطاق الفحص ده.</div>"}</div>`;
+    ${ownerBox}${hostingBox}${post}${compBox}`;
   if(s.host) loadTrend(s.host);
 }
+
 function excQuick(host,fid,title,sev){
   document.querySelector('nav button[data-tab="exc"]').click();
   $("#exHost").value=host; $("#exFid").value=fid;
