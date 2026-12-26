@@ -39,6 +39,13 @@ class Finding:
     epss: Optional[float] = None
     in_kev: Optional[bool] = None
     template: Optional[str] = None
+    # Evidence & Confidence Engine
+    confidence: str = "probable"        # confirmed | probable | needs_review
+    evidence_record: dict = field(default_factory=dict)
+    risk: dict = field(default_factory=dict)
+    ai: dict = field(default_factory=dict)
+    status: str = "new"                 # new | confirmed | needs_review | false_positive | accepted_risk | fixed | reopened
+    verification: dict = field(default_factory=dict)
 
     def to_dict(self):
         return asdict(self)

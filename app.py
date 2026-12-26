@@ -1,9 +1,11 @@
-"""Raqib — منصة عربية لفحص أمان المواقع.
+"""Raqib — منصة عربية لإدارة سطح الهجوم والمخاطر الأمنية.
 
-الفحص السلبي: بيشتغل فورًا على أي نطاق (قراءة بيانات عامة).
-الفحص النشط (Nuclei): بيشتغل بس بعد إثبات ملكية النطاق (ملف تحقق أو DNS TXT).
+Architecture (Modular Monolith):
+  Control Plane   → الأصول، التحقق من الملكية، الفحوصات، التقارير
+  Scanning Plane  → الفحص السلبي (+ محركات نشطة في النسخة ذاتية الاستضافة)
+  Intelligence    → NVD / EPSS / CISA KEV + محرك المخاطر + طبقة الـAI
 """
-import asyncio, hashlib, hmac, json, os, secrets, time, uuid
+import asyncio, hashlib, hmac, json, os, time, uuid
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -13,24 +15,29 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from scanner import passive, active, feeds
-from scanner.models import site_risk_score, sort_findings
+from scanner import passive, active, feeds, ai, risk as riskeng
+from scanner.evidence import make_evidence, confidence_for, RULE_VERSION, ENGINE_VERSION
+from scanner.models import sort_findings
 from scanner.report import build_report
 
 BASE = Path(__file__).resolve().parent
-DATA = BASE / "data"
-DATA.mkdir(exist_ok=True)
+DATA = Path(os.environ.get("RAQIB_DATA", str(BASE / "data")))
+DATA.mkdir(parents=True, exist_ok=True)
 SECRET = os.environ.get("RAQIB_SECRET") or hashlib.sha256(str(BASE).encode()).hexdigest()
+SELF_HOSTED = os.environ.get("RAQIB_SELF_HOSTED", "0") == "1"
+MAX_AI_FINDINGS = int(os.environ.get("RAQIB_MAX_AI", "8"))
 
-app = FastAPI(title="Raqib — فحص أمان المواقع", version="1.0")
+app = FastAPI(title="Raqib — منصة إدارة سطح الهجوم", version="2.0")
 SCANS = {}
 RATE = {}
-MAX_PER_10MIN = 6
+MAX_PER_10MIN = int(os.environ.get("RAQIB_RATE", "10"))
 
 
 class ScanReq(BaseModel):
     url: str
     active: bool = False
+    criticality: str = "high"
+    exposure: str = "public"
 
 
 def verify_token(host: str) -> str:
@@ -44,10 +51,9 @@ def clean_target(url: str):
     host = (p.hostname or "").lower()
     if not host or "." not in host:
         raise HTTPException(400, "اكتب نطاق صحيح، مثال: example.com")
-    blocked = ("localhost", "127.", "0.0.0.0", "169.254.", "::1")
     if os.environ.get("RAQIB_ALLOW_LOCAL") == "1":
         return f"{p.scheme}://{p.netloc}", host, p.netloc
-    if host.startswith(blocked) or host.endswith(".local"):
+    if host.startswith(("localhost", "127.", "0.0.0.0", "169.254.", "::1")) or host.endswith(".local"):
         raise HTTPException(400, "الفحص على العناوين المحلية غير مسموح")
     return f"{p.scheme}://{p.netloc}", host, p.netloc
 
@@ -56,18 +62,17 @@ def rate_ok(ip: str):
     now = time.time()
     hits = [t for t in RATE.get(ip, []) if now - t < 600]
     if len(hits) >= MAX_PER_10MIN:
-        raise HTTPException(429, "عدد الفحوصات كتير من نفس الجهاز. استنى شوية وجرّب تاني.")
+        raise HTTPException(429, "عدد الفحوصات كتير من نفس الجهاز. استنى شوية وجرب تاني.")
     hits.append(now)
     RATE[ip] = hits
 
 
 async def verify_ownership(host: str, netloc: str = None):
-    """بيتحقق من ملكية النطاق: ملف على الموقع أو سجل DNS TXT."""
     token = verify_token(host)
     netloc = netloc or host
-    urls = [f"https://{netloc}/.well-known/raqib-verify.txt", f"http://{netloc}/.well-known/raqib-verify.txt"]
-    async with httpx.AsyncClient(timeout=10, follow_redirects=True,
-                                 headers={"User-Agent": passive.UA}) as c:
+    urls = [f"https://{netloc}/.well-known/raqib-verify.txt",
+            f"http://{netloc}/.well-known/raqib-verify.txt"]
+    async with httpx.AsyncClient(timeout=10, follow_redirects=True, headers={"User-Agent": passive.UA}) as c:
         for u in urls:
             try:
                 r = await c.get(u)
@@ -87,45 +92,116 @@ async def verify_ownership(host: str, netloc: str = None):
     return False, "مافيش إثبات ملكية"
 
 
-async def run_scan(scan_id, url, host, use_active):
-    scan = SCANS[scan_id]
-    scan["status"] = "running"
+async def verify_headers(resp_ok_headers, findings):
+    """إعادة تحقق سريعة لهيدرز الأمان: نقرة واحدة على نفس الصفحة."""
+    confirmed = 0
+    for f in findings:
+        if f.category != "headers":
+            continue
+        key = f.id.replace("header-", "")
+        if key in resp_ok_headers:
+            f.verification = {"rechecked": True, "still_missing": False}
+        else:
+            f.verification = {"rechecked": True, "still_missing": True}
+            confirmed += 1
+    return confirmed
 
-    async def progress(step):
-        scan["progress"] = step
 
+async def execute_scan(url, host, netloc, use_active, criticality="high", exposure="public", progress=None):
+    async def p(step):
+        if progress:
+            await progress(step)
+
+    t0 = time.time()
+    res = await passive.run_passive(host, url, progress=p)
+    if not res.get("ok"):
+        return {"ok": False, "error": res.get("error", "فشل الفحص")}
+    findings = res["findings"]
+    meta = res.get("meta", {})
+    warnings = []
+
+    # إعادة تحقق لهيدرز الأمان (Verification pass)
+    await p("إعادة تحقق مستقلة")
     try:
-        res = await passive.run_passive(host, url, progress=progress)
-        if not res.get("ok"):
-            scan["status"] = "error"
-            scan["error"] = res.get("error", "فشل الفحص")
-            return
-        findings = res["findings"]
-        scan["meta"] = res.get("meta", {})
-        if use_active:
-            act, err = await active.run_nuclei(url, progress=progress)
-            findings.extend(act)
-            if err:
-                scan["warnings"].append(err)
-        scan["progress"] = "مطابقة الثغرات مع NVD وEPSS وKEV"
-        try:
-            await feeds.enrich(findings)
-        except Exception as e:
-            scan["warnings"].append("تعذّر جلب بيانات NVD/EPSS: " + str(e)[:120])
-        scan["findings"] = [f.to_dict() for f in sort_findings(findings)]
-        scan["score"] = site_risk_score(findings)
-        scan["status"] = "done"
-        scan["progress"] = "تم"
-        scan["finished"] = time.time()
-        (DATA / f"{scan_id}.json").write_text(json.dumps(scan, ensure_ascii=False, indent=1), encoding="utf-8")
+        async with httpx.AsyncClient(timeout=12, headers={"User-Agent": passive.UA}) as c:
+            r = await c.get(meta.get("final_url") or url, follow_redirects=True)
+            present = {k.lower() for k in r.headers}
+        await verify_headers(present, findings)
+    except Exception:
+        pass
+
+    if use_active:
+        await p("الفحص النشط (Nuclei)")
+        act, err = await active.run_nuclei(url, progress=p)
+        findings.extend(act)
+        if err:
+            warnings.append(err)
+
+    await p("مطابقة NVD وEPSS وKEV")
+    try:
+        await feeds.enrich(findings)
     except Exception as e:
-        scan["status"] = "error"
-        scan["error"] = f"خطأ غير متوقع: {e}"
+        warnings.append("تعذّر جلب بيانات NVD/EPSS: " + str(e)[:120])
+
+    # Evidence + Confidence لكل نتيجة
+    await p("تسجيل الأدلة ومستوى الثقة")
+    for f in findings:
+        verified = bool(f.verification.get("still_missing") or f.verification.get("rechecked"))
+        deterministic = f.category in ("headers", "tls", "cookies", "dns", "exposure")
+        f.confidence = confidence_for(deterministic, verified or f.category in ("exposure", "secrets", "firebase"))
+        f.evidence_record = make_evidence(
+            test_id=f.id,
+            request_desc=f"GET {(meta.get('final_url') or url)} [{f.category}]",
+            response_excerpt=f.evidence,
+            status_code=meta.get("status"),
+            headers={"server": meta.get("server", ""), "content-type": meta.get("content_type", "")},
+        )
+
+    # محرك المخاطر (أبعاد منفصلة)
+    await p("حساب المخاطر")
+    for f in findings:
+        f.risk = riskeng.finding_risk(f, asset_criticality=criticality, exposure=exposure, confidence=f.confidence)
+
+    # طبقة الذكاء الاصطناعي (محدودة بأعلى النتائج لتظل سريعة)
+    await p("شرح ذكي للنتائج")
+    top = sorted(findings, key=lambda x: x.risk.get("score", 0), reverse=True)[:MAX_AI_FINDINGS]
+    sem = asyncio.Semaphore(4)
+
+    async def one(f):
+        async with sem:
+            try:
+                f.ai = await ai.explain(f, meta)
+            except Exception as e:
+                f.ai = {"provider": "error", "error": str(e)[:120]}
+
+    await asyncio.gather(*[one(f) for f in top])
+
+    ordered = sort_findings(findings)
+    scan = {
+        "ok": True,
+        "id": uuid.uuid4().hex[:12],
+        "url": url,
+        "host": host,
+        "created": time.time(),
+        "duration": round(time.time() - t0, 1),
+        "mode_ar": "نشط (Nuclei)" if use_active else "سلبي",
+        "mode": "active" if use_active else "passive",
+        "meta": meta,
+        "warnings": warnings,
+        "findings": [f.to_dict() for f in ordered],
+        "score": riskeng.site_score([f.to_dict() for f in ordered], criticality, exposure),
+        "engine": {"engine_version": ENGINE_VERSION, "rule_version": RULE_VERSION,
+                   "ai_provider": (ordered[0].ai.get("provider") if ordered and ordered[0].ai else "none"),
+                   "sources": ["NVD", "FIRST EPSS", "CISA KEV", "Nuclei"]},
+        "asset": {"criticality": criticality, "exposure": exposure},
+    }
+    return scan
 
 
 @app.get("/api/health")
 async def health():
-    return {"ok": True, "service": "raqib", "version": "1.0"}
+    return {"ok": True, "service": "raqib", "version": "2.0", "self_hosted": SELF_HOSTED,
+            "ai": "hf" if ai.HF_TOKEN else ("openai-compatible" if ai.AI_BASE else "knowledge-base")}
 
 
 @app.get("/api/verify/{host:path}")
@@ -133,14 +209,11 @@ async def verify_info(host: str):
     host = host.strip().lower()
     token = verify_token(host)
     ok, msg = await verify_ownership(host)
-    return {
-        "host": host, "token": token, "verified": ok, "message": msg,
-        "methods": {
-            "file": {"path": "/.well-known/raqib-verify.txt", "content": token,
-                     "url": f"https://{host}/.well-known/raqib-verify.txt"},
-            "dns": {"record": f"_raqib.{host}", "type": "TXT", "content": token},
-        },
-    }
+    return {"host": host, "token": token, "verified": ok, "message": msg,
+            "methods": {
+                "file": {"path": "/.well-known/raqib-verify.txt", "content": token,
+                         "url": f"https://{host}/.well-known/raqib-verify.txt"},
+                "dns": {"record": f"_raqib.{host}", "type": "TXT", "content": token}}}
 
 
 @app.post("/api/scan")
@@ -152,26 +225,26 @@ async def start_scan(req: ScanReq, request: Request):
         ok, msg = await verify_ownership(host, netloc)
         if not ok:
             raise HTTPException(403, "الفحص النشط محتاج إثبات ملكية النطاق أولًا. " + msg)
-    scan_id = uuid.uuid4().hex[:12]
-    SCANS[scan_id] = {
-        "id": scan_id, "url": url, "host": host, "created": time.time(),
-        "status": "queued", "progress": "في الانتظار", "findings": [], "score": {},
-        "meta": {}, "warnings": [], "mode": "active" if req.active else "passive",
-        "mode_ar": "نشط (Nuclei)" if req.active else "سلبي",
-    }
-    asyncio.create_task(run_scan(scan_id, url, host, req.active))
-    return {"id": scan_id, "status": "queued"}
+    scan = await execute_scan(url, host, netloc, req.active, req.criticality, req.exposure)
+    if not scan.get("ok"):
+        raise HTTPException(400, scan.get("error", "فشل الفحص"))
+    SCANS[scan["id"]] = scan
+    try:
+        (DATA / f"{scan['id']}.json").write_text(json.dumps(scan, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+    return scan
 
 
 @app.get("/api/scan/{scan_id}")
 async def get_scan(scan_id: str):
     s = SCANS.get(scan_id)
-    if not s:
-        p = DATA / f"{scan_id}.json"
-        if p.exists():
-            return json.loads(p.read_text(encoding="utf-8"))
-        raise HTTPException(404, "الفحص مش موجود")
-    return s
+    if s:
+        return s
+    p = DATA / f"{scan_id}.json"
+    if p.exists():
+        return json.loads(p.read_text(encoding="utf-8"))
+    raise HTTPException(404, "الفحص مش موجود")
 
 
 @app.get("/api/scan/{scan_id}/report", response_class=HTMLResponse)
@@ -184,10 +257,20 @@ async def report(scan_id: str, download: int = 0):
         else:
             raise HTTPException(404, "الفحص مش موجود")
     html = build_report(s)
-    headers = {}
-    if download:
-        headers["Content-Disposition"] = f'attachment; filename="raqib-{scan_id}.html"'
+    headers = {"Content-Disposition": f'attachment; filename="raqib-{scan_id}.html"'} if download else {}
     return HTMLResponse(html, headers=headers)
+
+
+@app.get("/api/scan/{scan_id}/json")
+async def report_json(scan_id: str):
+    s = SCANS.get(scan_id)
+    if not s:
+        p = DATA / f"{scan_id}.json"
+        if p.exists():
+            s = json.loads(p.read_text(encoding="utf-8"))
+        else:
+            raise HTTPException(404, "الفحص مش موجود")
+    return JSONResponse(s, headers={"Content-Disposition": f'attachment; filename="raqib-{scan_id}.json"'})
 
 
 @app.get("/", response_class=HTMLResponse)
