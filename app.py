@@ -30,13 +30,48 @@ try:
 except Exception:
     DATA = Path("/tmp")
     DATA.mkdir(parents=True, exist_ok=True)
-SECRET = os.environ.get("RAQIB_SECRET") or hashlib.sha256(str(BASE).encode()).hexdigest()
+SECRET = os.environ.get("RAQIB_SECRET", "")
+SECRET_SOURCE = "env" if SECRET else ""
 SELF_HOSTED = os.environ.get("RAQIB_SELF_HOSTED", "0") == "1"
 MAX_AI_FINDINGS = int(os.environ.get("RAQIB_MAX_AI", "8"))
 CRON_SECRET = os.environ.get("RAQIB_CRON_SECRET", "")
 PUBLIC = os.environ.get("RAQIB_PUBLIC_URL", "https://raqib-phi.vercel.app")
 
 app = FastAPI(title="Raqib — منصة إدارة سطح الهجوم", version="3.0")
+
+
+async def _load_secret():
+    """مفتاح توقيع الجلسات: من البيئة، أو من مستودع البيانات الخاص. مفيش قيمة افتراضية."""
+    global SECRET, SECRET_SOURCE
+    if SECRET:
+        SECRET_SOURCE = "env"
+        return True
+    try:
+        d = await docs.load("secret.json", {})
+        s = (d.get("secret") or "").strip()
+        if len(s) >= 32:
+            SECRET = s
+            SECRET_SOURCE = "repo"
+            return True
+    except Exception:
+        pass
+    SECRET = ""
+    SECRET_SOURCE = ""
+    return False
+
+
+@app.on_event("startup")
+async def _startup_guard():
+    ok = await _load_secret()
+    if not ok:
+        # مفيش مفتاح = مفيش توقيع = المنصة مش هتقبل تسجيل دخول بدل ما توقّع بمفتاح معروف
+        print("RAQIB FATAL: signing secret missing — auth disabled", flush=True)
+
+
+def require_secret():
+    if not SECRET:
+        raise HTTPException(503, "المنصة مش مضبوطة: مفتاح توقيع الجلسات ناقص. "
+                                 "المسؤول لازم يضبط RAQIB_SECRET.")
 SCANS = {}
 RATE = {}
 MAX_PER_10MIN = int(os.environ.get("RAQIB_RATE", "10"))
@@ -251,6 +286,7 @@ def current_user(request: Request):
 
 async def ctx(request: Request, perm: str = None):
     """هوية + منظمة + دور + تحقق الصلاحية."""
+    await _load_secret()
     uid = current_user(request)
     if not uid:
         raise HTTPException(401, "مش مسجّل دخول")
@@ -427,13 +463,17 @@ async def health():
     return {"ok": True, "service": "raqib", "version": "3.0", "self_hosted": SELF_HOSTED,
             "ai": ai_label(), "ai_model": os.environ.get("RAQIB_AI_MODEL", ""),
             "keys": len(ai.AI_KEYS), "storage": "github" if store.enabled() else "local",
-            "orgs": True, "rbac": True}
+            "orgs": True, "rbac": True,
+            "secret_source": SECRET_SOURCE or "missing",
+            "auth": "ok" if SECRET else "disabled-no-secret"}
 
 
 # ---------------------------- الحسابات والمنظمات ----------------------------
 
 @app.post("/api/auth/signup")
 async def api_signup(req: AuthReq, request: Request):
+    await _load_secret()
+    require_secret()
     ip = request.client.host if request.client else "?"
     rate_ok(ip)
     user, err = await accounts.signup(req.email, req.password)
@@ -446,6 +486,8 @@ async def api_signup(req: AuthReq, request: Request):
 
 @app.post("/api/auth/login")
 async def api_login(req: AuthReq, request: Request):
+    await _load_secret()
+    require_secret()
     ip = request.client.host if request.client else "?"
     rate_ok(ip)
     user = await accounts.login(req.email, req.password)
@@ -458,6 +500,7 @@ async def api_login(req: AuthReq, request: Request):
 
 @app.get("/api/me")
 async def api_me(request: Request):
+    await _load_secret()
     c = await ctx(request)
     org = c["org"]
     role = c["role"]
@@ -946,6 +989,8 @@ display:flex;justify-content:space-between;gap:1rem;align-items:center;flex-wrap
 
 @app.get("/api/auth/github/device")
 async def gh_device(host: str = "", site: str = ""):
+    await _load_secret()
+    require_secret()
     """بدء التحقق بحساب GitHub بكود — من غير سر تطبيق ولا ملف."""
     cfg = await oauth.config()
     if not cfg.get("client_id"):
@@ -961,6 +1006,8 @@ async def gh_device(host: str = "", site: str = ""):
 
 @app.get("/api/auth/github/poll")
 async def gh_poll(state: str = ""):
+    await _load_secret()
+    require_secret()
     data = oauth.unsign(state, SECRET)
     if not data:
         return {"status": "expired"}
@@ -993,6 +1040,8 @@ async def gh_poll(state: str = ""):
 
 @app.get("/api/auth/github/start")
 async def gh_start(host: str = "", site: str = "", back: str = "/"):
+    await _load_secret()
+    require_secret()
     cfg = await oauth.config()
     if not cfg.get("client_id"):
         return HTMLResponse(_page("التحقق بحساب GitHub مش متفعّل",
@@ -1007,6 +1056,7 @@ async def gh_start(host: str = "", site: str = "", back: str = "/"):
 
 @app.get("/api/auth/github/callback")
 async def gh_callback(code: str = "", state: str = "", error: str = ""):
+    await _load_secret()
     if error:
         return HTMLResponse(_page("تم إلغاء الربط",
                                   "<p class='muted'>مفيش تغيير حصل. تقدر تجرب تاني في أي وقت.</p>"
