@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from scanner import passive, active, feeds, ai, risk as riskeng
+from scanner import passive, active, feeds, ai, store, risk as riskeng
 from scanner.evidence import make_evidence, confidence_for, RULE_VERSION, ENGINE_VERSION
 from scanner.models import sort_findings
 from scanner.report import build_report
@@ -247,6 +247,13 @@ async def start_scan(req: ScanReq, request: Request):
     scan = await execute_scan(url, host, netloc, req.active, req.criticality, req.exposure)
     if not scan.get("ok"):
         raise HTTPException(400, scan.get("error", "فشل الفحص"))
+    try:
+        hist = await store.history(host, 1)
+        scan["change"] = store.compare(hist[0] if hist else None, scan)
+        scan["history_saved"] = await store.save(scan)
+    except Exception as e:
+        scan["history_saved"] = False
+        scan["history_error"] = str(e)[:120]
     SCANS[scan["id"]] = scan
     try:
         (DATA / f"{scan['id']}.json").write_text(json.dumps(scan, ensure_ascii=False), encoding="utf-8")
@@ -278,6 +285,11 @@ async def report(scan_id: str, download: int = 0):
     html = build_report(s)
     headers = {"Content-Disposition": f'attachment; filename="raqib-{scan_id}.html"'} if download else {}
     return HTMLResponse(html, headers=headers)
+
+
+@app.get("/api/history/{host:path}")
+async def get_history(host: str, limit: int = 8):
+    return {"host": host, "enabled": store.enabled(), "scans": await store.history(host, limit)}
 
 
 @app.get("/api/scan/{scan_id}/json")

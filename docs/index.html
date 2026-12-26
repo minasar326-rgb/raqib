@@ -123,7 +123,7 @@ $("#go").onclick = async () => {
     const data=await r.json();
     $("#status").classList.add("hidden"); $("#go").disabled=false;
     if(!r.ok){$("#result").innerHTML=`<div class="panel warn">${esc(data.detail||"خطأ")}</div>`;return;}
-    render(data); saveHistory(data);
+    render(data); saveHistory(data); loadTrend(data.host);
   }catch(e){
     $("#status").classList.add("hidden"); $("#go").disabled=false;
     $("#result").innerHTML=`<div class="panel warn">تعذّر الاتصال بالخادم (${esc(e.message)})</div>`;
@@ -172,7 +172,9 @@ function render(s){
           <div class="meta"><bdi dir="ltr">${esc(s.url)}</bdi> · ${esc(s.mode_ar)} · ${s.findings.length} ملاحظة · ${esc(s.duration)}ث · محرك ${esc(s.engine?.engine_version)}</div>
         </div>
       </div>
-      <div class="cards">${cards}</div>${warns}
+      <div class="cards">${cards}</div>
+      ${s.change?`<div class="meta" style="margin-top:.6rem">مقارنة بآخر فحص: <b style="color:var(--crit)">${s.change.new} جديد</b> · <b style="color:var(--ok)">${s.change.fixed} اتصلح</b> · ${s.change.reopened} لسه موجود${s.change.risk_prev!=null?` · الدرجة قبل: ${s.change.risk_prev}`:""}</div>`:""}
+      ${warns}
       <div style="margin-top:1rem;display:flex;gap:.5rem;flex-wrap:wrap">
         <a href="${API}/api/scan/${s.id}/report" target="_blank"><button class="ghost">تقرير HTML</button></a>
         <a href="${API}/api/scan/${s.id}/report?download=1"><button class="ghost">تنزيل التقرير</button></a>
@@ -182,6 +184,17 @@ function render(s){
     </div>${items||'<div class="panel">مافيش ملاحظات 👌</div>'}`;
 }
 
+async function loadTrend(host){
+  try{
+    const r=await fetch(API+"/api/history/"+encodeURIComponent(host));
+    const d=await r.json();
+    if(!d.scans||!d.scans.length) return;
+    const pts=d.scans.slice(0,8).reverse();
+    const html=pts.map(x=>`<span>${new Date((x.created||0)*1000).toLocaleDateString("ar-EG")} · ${(x.score||{}).risk}/100</span>`).join("");
+    $("#history").classList.remove("hidden");
+    $("#histList").innerHTML=`<div style="width:100%;margin-bottom:.4rem">اتجاه مستوى الأمان (${pts.length} فحص):</div>`+html;
+  }catch(e){}
+}
 function saveHistory(s){
   try{
     const key="raqib_history";
