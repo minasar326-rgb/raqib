@@ -115,11 +115,14 @@ def clean_target(url: str):
     host = (p.hostname or "").lower()
     if not host or "." not in host:
         raise HTTPException(400, "اكتب نطاق صحيح، مثال: example.com")
+    path = p.path or "/"
+    if not path.endswith("/"):
+        path = (path.rsplit("/", 1)[0] + "/") if "." in path.rsplit("/", 1)[-1] else path + "/"
     if os.environ.get("RAQIB_ALLOW_LOCAL") == "1":
-        return f"{p.scheme}://{p.netloc}", host, p.netloc
+        return f"{p.scheme}://{p.netloc}{path}", host, p.netloc
     if host.startswith(("localhost", "127.", "0.0.0.0", "169.254.", "::1")) or host.endswith(".local"):
         raise HTTPException(400, "الفحص على العناوين المحلية غير مسموح")
-    return f"{p.scheme}://{p.netloc}", host, p.netloc
+    return f"{p.scheme}://{p.netloc}{path}", host, p.netloc
 
 
 def rate_ok(ip: str):
