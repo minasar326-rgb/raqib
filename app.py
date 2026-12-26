@@ -165,8 +165,15 @@ def apply_platform_context(host, findings, warnings):
         return 0
     n = 0
     for f in findings:
-        if f.category in ("headers", "tls", "server", "dns"):
+        if f.category in ("headers", "tls", "server", "dns", "posture"):
             f.control = "hosting"
+        if f.category == "posture" and f.owner_actionable:
+            f.owner_actionable = False
+            f.out_of_control = (f"سجلات النطاق الأساسي ({platform}) ملك المنصة المستضيفة، "
+                                f"مش ملكك — مش هتقدر تعدّلها من عندك.")
+            f.impact = f.out_of_control
+            f.fix = ("مش في إيدك على استضافة مشتركة. الحل: دومين خاص بيك مربوط بالموقع، "
+                     "وبعدها تقدر تفعّل DNSSEC وتضيف سجل CAA من لوحة مزوّد النطاق.")
         if f.category == "dns" and f.id.startswith("dns-") and f.severity != "info":
             f.owner_actionable = False
             f.out_of_control = (f"النطاق الأساسي {platform} مش ملكك — سجلات البريد وDNS "
