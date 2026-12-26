@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -19,6 +19,7 @@ from scanner import passive, active, feeds, ai, store, risk as riskeng
 from scanner.evidence import make_evidence, confidence_for, RULE_VERSION, ENGINE_VERSION
 from scanner.models import sort_findings
 from scanner.report import build_report
+from scanner.pdf import build_pdf
 
 BASE = Path(__file__).resolve().parent
 _default_data = "/tmp/raqib-data" if os.environ.get("VERCEL") else str(BASE / "data")
@@ -290,6 +291,23 @@ async def report(scan_id: str, download: int = 0):
 @app.get("/api/history/{host:path}")
 async def get_history(host: str, limit: int = 8):
     return {"host": host, "enabled": store.enabled(), "scans": await store.history(host, limit)}
+
+
+@app.get("/api/scan/{scan_id}/pdf")
+async def report_pdf(scan_id: str):
+    s = SCANS.get(scan_id)
+    if not s:
+        p = DATA / f"{scan_id}.json"
+        if p.exists():
+            s = json.loads(p.read_text(encoding="utf-8"))
+        else:
+            raise HTTPException(404, "الفحص مش موجود")
+    try:
+        data = build_pdf(s)
+    except Exception as e:
+        raise HTTPException(500, f"تعذّر توليد PDF: {e}")
+    return Response(content=data, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="raqib-{scan_id}.pdf"'})
 
 
 @app.get("/api/scan/{scan_id}/json")

@@ -178,6 +178,7 @@ function render(s){
         <a href="${API}/api/scan/${s.id}/report" target="_blank"><button class="ghost">تقرير HTML</button></a>
         <a href="${API}/api/scan/${s.id}/report?download=1"><button class="ghost">تنزيل التقرير</button></a>
         <a href="${API}/api/scan/${s.id}/json"><button class="ghost">JSON</button></a>
+        <a href="${API}/api/scan/${s.id}/pdf"><button class="ghost">PDF</button></a>
         <button class="ghost" onclick="window.print()">طباعة / PDF</button>
       </div>
     </div>${items||'<div class="panel">مافيش ملاحظات 👌</div>'}`;
