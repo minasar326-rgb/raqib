@@ -46,10 +46,10 @@ def clean_target(url: str):
         raise HTTPException(400, "اكتب نطاق صحيح، مثال: example.com")
     blocked = ("localhost", "127.", "0.0.0.0", "169.254.", "::1")
     if os.environ.get("RAQIB_ALLOW_LOCAL") == "1":
-        return f"{p.scheme}://{p.netloc}", host
+        return f"{p.scheme}://{p.netloc}", host, p.netloc
     if host.startswith(blocked) or host.endswith(".local"):
         raise HTTPException(400, "الفحص على العناوين المحلية غير مسموح")
-    return f"{p.scheme}://{p.netloc}", host
+    return f"{p.scheme}://{p.netloc}", host, p.netloc
 
 
 def rate_ok(ip: str):
@@ -61,10 +61,11 @@ def rate_ok(ip: str):
     RATE[ip] = hits
 
 
-async def verify_ownership(host: str):
+async def verify_ownership(host: str, netloc: str = None):
     """بيتحقق من ملكية النطاق: ملف على الموقع أو سجل DNS TXT."""
     token = verify_token(host)
-    urls = [f"https://{host}/.well-known/raqib-verify.txt", f"http://{host}/.well-known/raqib-verify.txt"]
+    netloc = netloc or host
+    urls = [f"https://{netloc}/.well-known/raqib-verify.txt", f"http://{netloc}/.well-known/raqib-verify.txt"]
     async with httpx.AsyncClient(timeout=10, follow_redirects=True,
                                  headers={"User-Agent": passive.UA}) as c:
         for u in urls:
@@ -146,9 +147,9 @@ async def verify_info(host: str):
 async def start_scan(req: ScanReq, request: Request):
     ip = request.client.host if request.client else "?"
     rate_ok(ip)
-    url, host = clean_target(req.url)
+    url, host, netloc = clean_target(req.url)
     if req.active:
-        ok, msg = await verify_ownership(host)
+        ok, msg = await verify_ownership(host, netloc)
         if not ok:
             raise HTTPException(403, "الفحص النشط محتاج إثبات ملكية النطاق أولًا. " + msg)
     scan_id = uuid.uuid4().hex[:12]

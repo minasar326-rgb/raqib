@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<title>تقرير فحص أمان — https://minasar326-rgb.github.io</title>
+<style>
+  body { font-family: "Segoe UI", system-ui, sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.9; color:#1f2328; }
+  h1 { font-size: 1.5rem; margin-bottom: .2rem; }
+  .sub { color:#57606a; font-size:.9rem; margin-bottom:1.4rem; }
+  .hero { display:flex; align-items:center; gap:1.4rem; background:#f6f8fa; border:1px solid #d0d7de; border-radius:12px; padding:1.2rem; }
+  .risk { font-size:2.6rem; font-weight:700; color:#d97706; line-height:1; }
+  .risk small { font-size:.85rem; font-weight:400; color:#57606a; display:block; }
+  .cards { display:flex; gap:.8rem; flex-wrap:wrap; margin:1.2rem 0; }
+  .card { flex:1; min-width:6rem; text-align:center; border:1px solid #d0d7de; border-radius:10px; padding:.6rem; }
+  .card .num { display:block; font-size:1.5rem; font-weight:700; }
+  .card .lbl { font-size:.8rem; color:#57606a; }
+  .finding { border:1px solid #d0d7de; border-radius:10px; padding:1rem; margin:1rem 0; page-break-inside: avoid; }
+  .finding h3 { font-size:1.05rem; display:inline; margin:0; }
+  .badge { color:#fff; border-radius:6px; padding:.15rem .55rem; font-size:.78rem; margin-inline-end:.5rem; }
+  pre { background:#f6f8fa; padding:.6rem; border-radius:8px; overflow-x:auto; direction:ltr; text-align:left; font-size:.8rem; }
+  .block { margin:.45rem 0; }
+  .fix { background:#eefbf1; border-inline-start:3px solid #1a7f37; padding:.4rem .6rem; border-radius:6px; }
+  .cve { color:#57606a; font-size:.85rem; margin:.3rem 0; }
+  ul { margin:.2rem 0; padding-inline-start:1.2rem; }
+  .legal { margin-top:2rem; font-size:.82rem; color:#57606a; border-top:1px solid #d0d7de; padding-top:1rem; }
+  @media print { body { margin:0; } .finding { break-inside: avoid; } }
+</style></head>
+<body>
+  <h1>تقرير فحص أمان الموقع</h1>
+  <div class="sub">الهدف: <bdi dir="ltr">https://minasar326-rgb.github.io</bdi> · التاريخ: 2026-12-26 06:11 · نوع الفحص: سلبي</div>
+
+  <div class="hero">
+    <div class="risk">57.5<small>من 100</small></div>
+    <div>
+      <div style="font-size:1.15rem;font-weight:600">خطر عالي</div>
+      <div class="sub" style="margin:0">درجة الخطورة الأعلى = وضع أسوأ. محسوبة من شدة كل ثغرة وعددها، والثغرات المستغلة فعليًا (KEV) بتتقاس بأعلى وزن.</div>
+    </div>
+  </div>
+
+  <div class="cards"><div class="card"><span class="num" style="color:#b42318">0</span><span class="lbl">حرجة</span></div><div class="card"><span class="num" style="color:#d97706">0</span><span class="lbl">عالية</span></div><div class="card"><span class="num" style="color:#b7791f">4</span><span class="lbl">متوسطة</span></div><div class="card"><span class="num" style="color:#0969da">4</span><span class="lbl">منخفضة</span></div><div class="card"><span class="num" style="color:#57606a">3</span><span class="lbl">معلومة</span></div></div>
+
+  <h2 style="font-size:1.15rem">الثغرات مرتبة بالأهم</h2>
+  
+      <article class="finding">
+        <header>
+          <span class="badge" style="background:#b7791f">متوسطة</span>
+          <h3>1. مافيش سجل DMARC</h3>
+        </header>
+        
+        <p>مفيش سياسة DMARC على _dmarc.minasar326-rgb.github.io</p>
+        
+        <div class="block"><b>الأثر:</b> مفيش تعليمات للمستقبل يرفض البريد المنتحل.</div>
+        <div class="block"><b>إزاي تتستغل:</b> انتحال بريد باسم الدومين والوصول لصندوق الضحية.</div>
+        <div class="block fix"><b>إزاي تتقفل:</b> أضف TXT على _dmarc: v=DMARC1; p=quarantine; rua=mailto:dmarc@domain</div>
+        <div class="block"><b>مراجع:</b><ul><li><a href="https://dmarc.org/overview/">https://dmarc.org/overview/</a></li></ul></div>
+      </article>
+      <article class="finding">
+        <header>
+          <span class="badge" style="background:#b7791f">متوسطة</span>
+          <h3>2. مافيش سجل SPF</h3>
+        </header>
+        
+        <p>الدومين مش بيحدد مين مسموح له يبعت بريد باسمه.</p>
+        
+        <div class="block"><b>الأثر:</b> سهولة انتحال البريد (Phishing) باسم الدومين.</div>
+        <div class="block"><b>إزاي تتستغل:</b> أي حد يبعت إيميل From: name@domain ويعدّي فحص SPF عند المستقبل.</div>
+        <div class="block fix"><b>إزاي تتقفل:</b> أضف TXT: v=spf1 include:_spf.&lt;مزودك&gt; ~all</div>
+        <div class="block"><b>مراجع:</b><ul><li><a href="https://www.rfc-editor.org/rfc/rfc7208">https://www.rfc-editor.org/rfc/rfc7208</a></li></ul></div>
+      </article>
+      <article class="finding">
+        <header>
+          <span class="badge" style="background:#b7791f">متوسطة</span>
+          <h3>3. هيدر أمان ناقص: HSTS</h3>
+        </header>
+        
+        <p>السيرفر مش بيبعت هيدر HSTS.</p>
+        <div class="block"><b>الدليل:</b><pre>HSTS: غير موجود</pre></div>
+        <div class="block"><b>الأثر:</b> بيجبر المتصفح يستخدم HTTPS دايمًا ويمنع الهبوط لـHTTP.</div>
+        <div class="block"><b>إزاي تتستغل:</b> المتصفح بيبقى مسموح له يتصرف في الحالات اللي الهيدر كان هيمنعها (تنفيذ سكربت، تضمين، تسريب ريفرر).</div>
+        <div class="block fix"><b>إزاي تتقفل:</b> أضف الهيدر HSTS على السيرفر/الـCDN. مثال: strict-transport-security: max-age=31536000; includeSubDomains</div>
+        <div class="block"><b>مراجع:</b><ul><li><a href="https://owasp.org/www-project-secure-headers/">https://owasp.org/www-project-secure-headers/</a></li></ul></div>
+      </article>
+      <article class="finding">
+        <header>
+          <span class="badge" style="background:#b7791f">متوسطة</span>
+          <h3>4. هيدر أمان ناقص: X-Frame-Options</h3>
+        </header>
+        
+        <p>السيرفر مش بيبعت هيدر X-Frame-Options.</p>
+        <div class="block"><b>الدليل:</b><pre>X-Frame-Options: غير موجود</pre></div>
+        <div class="block"><b>الأثر:</b> بيمنع تضمين الموقع في iframe (حماية من Clickjacking).</div>
+        <div class="block"><b>إزاي تتستغل:</b> المتصفح بيبقى مسموح له يتصرف في الحالات اللي الهيدر كان هيمنعها (تنفيذ سكربت، تضمين، تسريب ريفرر).</div>
+        <div class="block fix"><b>إزاي تتقفل:</b> أضف الهيدر X-Frame-Options على السيرفر/الـCDN. مثال: x-frame-options: DENY</div>
+        <div class="block"><b>مراجع:</b><ul><li><a href="https://owasp.org/www-project-secure-headers/">https://owasp.org/www-project-secure-headers/</a></li></ul></div>
+      </article>
+      <article class="finding">
+        <header>
+          <span class="badge" style="background:#0969da">منخفضة</span>
+          <h3>5. السيرفر بيكشف نوعه وإصداره</h3>
+        </header>
+        
+        <p>رسائل الرد فيها اسم السيرفر/التقنية، وده بيسهّل على المهاجم يستهدف إصدار معروف فيه ثغرات.</p>
+        <div class="block"><b>الدليل:</b><pre>server: GitHub.com</pre></div>
+        <div class="block"><b>الأثر:</b> تسريع الاستهداف (fingerprinting).</div>
+        <div class="block"><b>إزاي تتستغل:</b> المهاجم يعرف الإصدار ويجيب ثغراته من NVD ويجرّبها.</div>
+        <div class="block fix"><b>إزاي تتقفل:</b> شيل أو عمّم الهيدرز دي (server_tokens off في nginx، إخفاء X-Powered-By).</div>
+        
+      </article>
+      <article class="finding">
+        <header>
+          <span class="badge" style="background:#0969da">منخفضة</span>
+          <h3>6. سياسة CSP ضعيفة (unsafe-inline)</h3>
+        </header>
+        
+        <p>الـCSP بيسمح بـinline scripts، وده بيلغي جزء كبير من الحماية ضد XSS.</p>
+        <div class="block"><b>الدليل:</b><pre>default-src &#x27;none&#x27;; style-src &#x27;unsafe-inline&#x27;; img-src data:; connect-src &#x27;self&#x27;</pre></div>
+        <div class="block"><b>الأثر:</b> ثغرة XSS تبقى أسهل في التنفيذ.</div>
+        <div class="block"><b>إزاي تتستغل:</b> لو فيه نقطة إدخال غير آمنة، المهاجم يقدر يحقن &lt;script&gt; وينفّذ كود.</div>
+        <div class="block fix"><b>إزاي تتقفل:</b> شيل &#x27;unsafe-inline&#x27; واستخدم nonce أو hash للسكربتات المسموحة.</div>
+        <div class="block"><b>مراجع:</b><ul><li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP">https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP</a></li></ul></div>
+      </article>
+      <article class="finding">
+        <header>
+          <span class="badge" style="background:#0969da">منخفضة</span>
+          <h3>7. هيدر أمان ناقص: Referrer-Policy</h3>
+        </header>
+        
+        <p>السيرفر مش بيبعت هيدر Referrer-Policy.</p>
+        <div class="block"><b>الدليل:</b><pre>Referrer-Policy: غير موجود</pre></div>
+        <div class="block"><b>الأثر:</b> بيمنع تسريب روابط داخلية لمواقع تانية.</div>
+        <div class="block"><b>إزاي تتستغل:</b> المتصفح بيبقى مسموح له يتصرف في الحالات اللي الهيدر كان هيمنعها (تنفيذ سكربت، تضمين، تسريب ريفرر).</div>
+        <div class="block fix"><b>إزاي تتقفل:</b> أضف الهيدر Referrer-Policy على السيرفر/الـCDN. مثال: referrer-policy: strict-origin-when-cross-origin</div>
+        <div class="block"><b>مراجع:</b><ul><li><a href="https://owasp.org/www-project-secure-headers/">https://owasp.org/www-project-secure-headers/</a></li></ul></div>
+      </article>
+      <article class="finding">
+        <header>
+          <span class="badge" style="background:#0969da">منخفضة</span>
+          <h3>8. هيدر أمان ناقص: X-Content-Type-Options</h3>
+        </header>
+        
+        <p>السيرفر مش بيبعت هيدر X-Content-Type-Options.</p>
+        <div class="block"><b>الدليل:</b><pre>X-Content-Type-Options: غير موجود</pre></div>
+        <div class="block"><b>الأثر:</b> بيمنع المتصفح يخمّن نوع الملف (MIME sniffing).</div>
+        <div class="block"><b>إزاي تتستغل:</b> المتصفح بيبقى مسموح له يتصرف في الحالات اللي الهيدر كان هيمنعها (تنفيذ سكربت، تضمين، تسريب ريفرر).</div>
+        <div class="block fix"><b>إزاي تتقفل:</b> أضف الهيدر X-Content-Type-Options على السيرفر/الـCDN. مثال: x-content-type-options: nosniff</div>
+        <div class="block"><b>مراجع:</b><ul><li><a href="https://owasp.org/www-project-secure-headers/">https://owasp.org/www-project-secure-headers/</a></li></ul></div>
+      </article>
+      <article class="finding">
+        <header>
+          <span class="badge" style="background:#57606a">معلومة</span>
+          <h3>9. سجلات DNS الأساسية</h3>
+        </header>
+        
+        <p>A: 185.199.111.153, 185.199.109.153, 185.199.108.153, 185.199.110.153 | MX: —</p>
+        <div class="block"><b>الدليل:</b><pre>TXT count=0</pre></div>
+        <div class="block"><b>الأثر:</b> سياق.</div>
+        <div class="block"><b>إزاي تتستغل:</b> -</div>
+        <div class="block fix"><b>إزاي تتقفل:</b> -</div>
+        
+      </article>
+      <article class="finding">
+        <header>
+          <span class="badge" style="background:#57606a">معلومة</span>
+          <h3>10. معلومات شهادة TLS</h3>
+        </header>
+        
+        <p>المُصدر: Let&#x27;s Encrypt | الاسم: *.github.io | ينتهي بعد 62 يوم | TLSv1.3</p>
+        <div class="block"><b>الدليل:</b><pre>TLSv1.3 / TLS_AES_128_GCM_SHA256</pre></div>
+        <div class="block"><b>الأثر:</b> معلومة للسياق.</div>
+        <div class="block"><b>إزاي تتستغل:</b> -</div>
+        <div class="block fix"><b>إزاي تتقفل:</b> -</div>
+        
+      </article>
+      <article class="finding">
+        <header>
+          <span class="badge" style="background:#57606a">معلومة</span>
+          <h3>11. هيدر أمان ناقص: Permissions-Policy</h3>
+        </header>
+        
+        <p>السيرفر مش بيبعت هيدر Permissions-Policy.</p>
+        <div class="block"><b>الدليل:</b><pre>Permissions-Policy: غير موجود</pre></div>
+        <div class="block"><b>الأثر:</b> بيحدد صلاحيات المتصفح (كاميرا، ميكروفون...).</div>
+        <div class="block"><b>إزاي تتستغل:</b> المتصفح بيبقى مسموح له يتصرف في الحالات اللي الهيدر كان هيمنعها (تنفيذ سكربت، تضمين، تسريب ريفرر).</div>
+        <div class="block fix"><b>إزاي تتقفل:</b> أضف الهيدر Permissions-Policy على السيرفر/الـCDN. مثال: permissions-policy: geolocation=(), camera=(), microphone=()</div>
+        <div class="block"><b>مراجع:</b><ul><li><a href="https://owasp.org/www-project-secure-headers/">https://owasp.org/www-project-secure-headers/</a></li></ul></div>
+      </article>
+
+  <div class="legal">
+    <b>تنبيه قانوني:</b> الفحص النشط بيشتغل بس على نطاق اتأكد إن صاحبه بيملكه (ملف تحقق أو سجل DNS).
+    الفحص السلبي بيقرأ بيانات عامة فقط. ممنوع استخدام المنصة على مواقع مش ملكك.
+    <br>الأداة: Raqib — محرك فحص مفتوح المصدر (Nuclei + فحص سلبي مخصص + NVD/EPSS/CISA KEV).
+  </div>
+</body></html>

@@ -5,6 +5,7 @@ from urllib.parse import urlparse, urljoin
 import httpx
 
 from .models import Finding
+from .registry import Ctx, run_plugins
 
 UA = "Raqib-Scanner/1.0 (security self-check; +https://github.com/minasar326-rgb/raqib)"
 TIMEOUT = 12.0
@@ -457,6 +458,8 @@ async def run_passive(domain: str, url: str, progress=None):
         await check_firebase(client, resp, findings)
         if progress: await progress("DNS وSPF وDMARC")
         await check_dns(client, parsed.hostname, findings)
+        if progress: await progress("الإضافات")
+        await run_plugins(Ctx(client, base, parsed.hostname, final_url, resp, findings), progress=progress)
         # تحويل HTTP → HTTPS
         try:
             r = await client.get(http_url, follow_redirects=False)

@@ -82,3 +82,29 @@ static/index.html    # الواجهة العربية
 ## الترخيص
 
 MIT — للاستخدام التعليمي وفحص الأصول المملوكة لك.
+
+## إضافة فحص جديد (بدون ما تلمس الكود الأساسي)
+
+كل ملف `.py` جوه `scanner/plugins/` بيتحمّل تلقائيًا وقت الفحص. حط دالة `check(ctx)` وبس:
+
+```python
+from ..models import Finding
+
+async def check(ctx):
+    r = await ctx.get(ctx.base + "/security.txt")
+    if not r or r.status_code != 200:
+        ctx.add(Finding(
+            id="no-security-txt",
+            title="مافيش ملف security.txt",
+            severity="info",
+            category="exposure",
+            description="مفيش طريقة معلنة للتواصل الأمني.",
+            evidence="GET /.well-known/security.txt → 404",
+            impact="الإبلاغ عن الثغرات بيضيع.",
+            exploit="-",
+            fix="أضف /.well-known/security.txt ببيانات التواصل.",
+        ))
+```
+
+الـ`ctx` فيه: `client` (httpx)، `base`، `host`، `url`، `resp` (رد الصفحة الرئيسية)، `findings`، ودالة `add()`.
+المصنّف (`severity`) بيتحوّل لدرجة الموقع تلقائيًا، والترتيب والتقرير بيتحدّثوا لوحدهم.
