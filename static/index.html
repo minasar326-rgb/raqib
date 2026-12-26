@@ -338,7 +338,7 @@ async function showVerify(){
     const v = await api("/api/verify/"+encodeURIComponent(host));
     box.classList.remove("hidden");
     const site = (location.origin ? ($("#target").value.trim().startsWith("http") ? $("#target").value.trim() : "https://"+$("#target").value.trim()) : "");
-    box.innerHTML = `<div style="margin-bottom:.6rem"><a class="pill" style="background:var(--acc);color:#fff;font-size:.9rem;padding:.5rem 1rem" href="/api/auth/github/start?host=${encodeURIComponent(host)}&site=${encodeURIComponent(site)}">🔓 تحقق بحساب GitHub — أسهل طريقة، من غير ملف</a>
+    box.innerHTML = `<div style="margin-bottom:.6rem"><button class="ghost sm" style="background:var(--acc);border:0;color:#fff;font-size:.9rem;padding:.5rem 1rem" onclick="ghVerify('${esc(host)}','${esc(site)}')">🔓 تحقق بحساب GitHub — أسهل طريقة، من غير ملف</button>
       <span class="hint" style="margin-inline-start:.5rem">تدخل بحسابك وتختار المستودع، والمنصة تتأكد لوحدها.</span></div>
       <b>أو بإثبات يدوي لـ${esc(host)}:</b> ` +
       (v.verified ? `<span class="pill ok">تم التحقق</span>` :
@@ -347,6 +347,38 @@ async function showVerify(){
         أو أضف سجل TXT باسم <code>${esc(v.methods.dns.record)}</code> بنفس القيمة.
         <button class="ghost sm" onclick="reVerify('${esc(host)}')">تحقق تاني</button>`);
   }catch(e){ box.classList.add("hidden"); }
+}
+async function ghVerify(host, site){
+  const box=$("#ghBox") || (()=>{const d=document.createElement("div"); d.id="ghBox"; d.className="steps"; $("#verifyBox").appendChild(d); return d;})();
+  box.classList.remove("hidden");
+  box.innerHTML='<span class="spinner"></span> بجهّز كود التحقق…';
+  try{
+    const d = await api("/api/auth/github/device?host="+encodeURIComponent(host)+"&site="+encodeURIComponent(site));
+    box.innerHTML = `<b>خطوتين بس:</b><br>
+      ١) افتح <a href="${esc(d.verification_uri)}" target="_blank" rel="noopener">${esc(d.verification_uri)}</a><br>
+      ٢) اكتب الكود: <code style="font-size:1.15rem;letter-spacing:.15rem">${esc(d.user_code)}</code>
+      <button class="ghost sm" onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc(d.user_code)}')">نسخ</button>
+      <div class="hint" id="ghState">مستني تأكيدك على GitHub…</div>`;
+    let tries=0;
+    const timer=setInterval(async ()=>{
+      tries++;
+      if(tries>60){ clearInterval(timer); $("#ghState").textContent="انتهت مدة الكود. اضغط الزر تاني."; return; }
+      try{
+        const r = await api("/api/auth/github/poll?state="+encodeURIComponent(d.state));
+        if(r.status==="verified"){
+          clearInterval(timer);
+          box.innerHTML = `<div class="verify">✅ تم التحقق من ملكية <b>${esc(r.site||host)}</b> من المستودع <b>${esc(r.repo)}</b>. الفحص المعمّق اتفعّل — اضغط «ابدأ الفحص».</div>`;
+          const t=$("#target"); if(t && !t.value) t.value = r.site || host;
+        } else if(r.status==="no_match"){
+          clearInterval(timer);
+          box.innerHTML = `<div class="warn">الحساب اتأكد (${esc(r.login||"")}) بس مفيش مستودع فيه GitHub Pages بيطابق الموقع ده. المستودعات المتاحة: ${esc((r.repos||[]).join(", ")||"—")}</div>`;
+        } else if(r.status==="error"||r.status==="expired"){
+          clearInterval(timer);
+          box.innerHTML = `<div class="warn">تعذّر التحقق (${esc(r.detail||r.status)}). جرّب تاني.</div>`;
+        }
+      }catch(e){}
+    }, 5000);
+  }catch(e){ box.innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
 }
 async function reVerify(host){
   const v = await api("/api/verify/"+encodeURIComponent(host));

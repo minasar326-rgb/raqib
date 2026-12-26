@@ -67,6 +67,59 @@ def authorize_url(client_id: str, state: str, redirect_uri: str):
                                         "allow_signup": "false"})
 
 
+DEVICE_CODE_URL = "https://github.com/login/device/code"
+
+
+async def device_start(client_id, scope="read:user"):
+    async with httpx.AsyncClient(timeout=20) as c:
+        r = await c.post(DEVICE_CODE_URL, data={"client_id": client_id, "scope": scope},
+                         headers={"Accept": "application/json"})
+        if r.status_code != 200:
+            return None, f"GitHub رفض الطلب ({r.status_code})"
+        return r.json(), None
+
+
+async def device_poll(client_id, device_code):
+    """يرجّع (token, error). error = authorization_pending لحد ما المستخدم يوافق."""
+    async with httpx.AsyncClient(timeout=20) as c:
+        r = await c.post(TOKEN_URL, data={"client_id": client_id, "device_code": device_code,
+                                          "grant_type": "urn:ietf:params:oauth:grant-type:device_code"},
+                         headers={"Accept": "application/json"})
+        j = r.json()
+        if j.get("access_token"):
+            return j["access_token"], None
+        return None, j.get("error", "unknown")
+
+
+async def user_repos(token):
+    async with httpx.AsyncClient(timeout=25) as c:
+        h = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+        u = await c.get("https://api.github.com/user", headers=h)
+        if u.status_code != 200:
+            return None, "تعذّر قراءة حساب GitHub"
+        login = u.json().get("login", "")
+        repos, page = [], 1
+        while page <= 3:
+            rr = await c.get("https://api.github.com/user/repos",
+                             params={"per_page": 100, "page": page, "affiliation": "owner",
+                                     "sort": "updated"}, headers=h)
+            if rr.status_code != 200:
+                break
+            batch = rr.json()
+            if not batch:
+                break
+            for repo in batch:
+                if not repo.get("has_pages"):
+                    continue
+                name = repo.get("name", "")
+                root = f"{login}.github.io"
+                url = (f"https://{root}/" if name.lower() == root.lower()
+                       else f"https://{root}/{name}/")
+                repos.append({"repo": repo.get("full_name"), "name": name, "url": url})
+            page += 1
+        return {"login": login, "repos": repos}, None
+
+
 async def exchange(client_id, client_secret, code, redirect_uri):
     async with httpx.AsyncClient(timeout=20) as c:
         r = await c.post(TOKEN_URL, data={"client_id": client_id, "client_secret": client_secret,

@@ -934,6 +934,54 @@ display:flex;justify-content:space-between;gap:1rem;align-items:center;flex-wrap
 <body><h1>{title}</h1>{body}</body></html>"""
 
 
+
+@app.get("/api/auth/github/device")
+async def gh_device(host: str = "", site: str = ""):
+    """بدء التحقق بحساب GitHub بكود — من غير سر تطبيق ولا ملف."""
+    cfg = await oauth.config()
+    if not cfg.get("client_id"):
+        raise HTTPException(503, "التحقق بحساب GitHub مش متفعّل على السيرفر لسه.")
+    d, err = await oauth.device_start(cfg["client_id"])
+    if err:
+        raise HTTPException(400, err)
+    state = oauth.sign({"device": d["device_code"], "host": (host or "").strip().lower(),
+                        "site": site or "", "ts": int(time.time())}, SECRET)
+    return {"user_code": d.get("user_code"), "verification_uri": d.get("verification_uri"),
+            "expires_in": d.get("expires_in"), "interval": d.get("interval", 5), "state": state}
+
+
+@app.get("/api/auth/github/poll")
+async def gh_poll(state: str = ""):
+    data = oauth.unsign(state, SECRET)
+    if not data:
+        return {"status": "expired"}
+    cfg = await oauth.config()
+    token, err = await oauth.device_poll(cfg["client_id"], data.get("device", ""))
+    if not token:
+        return {"status": "pending" if err in ("authorization_pending", "slow_down") else "error",
+                "detail": err}
+    res, err2 = await oauth.user_repos(token)
+    if err2:
+        return {"status": "error", "detail": err2}
+    host = data.get("host", "")
+    site = (data.get("site") or "").rstrip("/")
+    match = None
+    for r in res["repos"]:
+        if site and r["url"].rstrip("/") == site:
+            match = r
+            break
+    if not match and host:
+        for r in res["repos"]:
+            if urlparse(r["url"]).netloc.lower() == host:
+                match = r
+                break
+    if not match:
+        return {"status": "no_match", "login": res.get("login"),
+                "repos": [r["name"] for r in res["repos"]][:10]}
+    await oauth.save_verification(host, match["repo"], res.get("login", ""), host)
+    return {"status": "verified", "repo": match["repo"], "login": res.get("login"),
+            "host": host, "site": match["url"]}
+
 @app.get("/api/auth/github/start")
 async def gh_start(host: str = "", site: str = "", back: str = "/"):
     cfg = await oauth.config()
