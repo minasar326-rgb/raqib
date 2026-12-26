@@ -12,7 +12,8 @@ import httpx
 HF_TOKEN = os.environ.get("RAQIB_HF_TOKEN", "")
 HF_MODEL = os.environ.get("RAQIB_HF_MODEL", "Qwen/Qwen2.5-7B-Instruct")
 AI_BASE = os.environ.get("RAQIB_AI_BASE", "")
-AI_KEY = os.environ.get("RAQIB_AI_KEY", "")
+AI_KEYS = [k.strip() for k in (os.environ.get("RAQIB_AI_KEY", "") + "," + os.environ.get("RAQIB_AI_KEY_2", "")).split(",") if k.strip()]
+AI_KEY = AI_KEYS[0] if AI_KEYS else ""
 
 SYSTEM = (
     "أنت مساعد أمن معلومات. بتشرح الثغرات بالعربي المصري المبسط للمطورين. "
@@ -77,25 +78,26 @@ MODEL_CHAIN = [m.strip() for m in os.environ.get(
 
 async def _openai_chat(prompt: str):
     """مزوّد متوافق مع OpenAI (Gemini / Groq / OpenRouter / أي بديل)."""
-    if not (AI_BASE and AI_KEY):
+    if not (AI_BASE and AI_KEYS):
         return None
     last = None
-    for model in MODEL_CHAIN:
-        try:
-            async with httpx.AsyncClient(timeout=45) as c:
-                r = await c.post(f"{AI_BASE.rstrip('/')}/chat/completions",
-                                 headers={"Authorization": f"Bearer {AI_KEY}"},
-                                 json={"model": model,
-                                       "messages": [{"role": "system", "content": SYSTEM},
-                                                    {"role": "user", "content": prompt}],
-                                       "temperature": 0.2, "max_tokens": 900})
-                if r.status_code == 200:
-                    txt = r.json()["choices"][0]["message"]["content"]
-                    globals()["_USED_MODEL"] = model
-                    return txt
-                last = f"{model}:{r.status_code}"
-        except Exception as e:
-            last = f"{model}:{type(e).__name__}"
+    for key in AI_KEYS:
+          for model in MODEL_CHAIN:
+            try:
+                async with httpx.AsyncClient(timeout=45) as c:
+                    r = await c.post(f"{AI_BASE.rstrip('/')}/chat/completions",
+                                     headers={"Authorization": f"Bearer {key}"},
+                                     json={"model": model,
+                                           "messages": [{"role": "system", "content": SYSTEM},
+                                                        {"role": "user", "content": prompt}],
+                                           "temperature": 0.2, "max_tokens": 900})
+                    if r.status_code == 200:
+                        txt = r.json()["choices"][0]["message"]["content"]
+                        globals()["_USED_MODEL"] = model
+                        return txt
+                    last = f"{model}:{r.status_code}"
+            except Exception as e:
+                last = f"{model}:{type(e).__name__}"
     globals()["_LAST_ERR"] = last
     return None
 
