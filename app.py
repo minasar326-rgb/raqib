@@ -1,9 +1,9 @@
 """Raqib — منصة عربية لإدارة سطح الهجوم والمخاطر الأمنية.
 
 Architecture (Modular Monolith):
-  Control Plane   → الأصول، التحقق من الملكية، الفحوصات، التقارير
-  Scanning Plane  → الفحص السلبي (+ محركات نشطة في النسخة ذاتية الاستضافة)
-  Intelligence    → NVD / EPSS / CISA KEV + محرك المخاطر + طبقة الـAI
+  Control Plane   → المنظمات والصلاحيات، الأصول، التحقق من الملكية، الفحوصات، التقارير
+  Scanning Plane  → الفحص السلبي + النشط + فحص الصلاحيات بين حسابين
+  Intelligence    → NVD / EPSS / CISA KEV + محرك المخاطر + طبقة الـAI + ربط المعايير
 """
 import asyncio, hashlib, hmac, json, os, time, uuid
 from pathlib import Path
@@ -15,7 +15,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Res
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from scanner import passive, active, feeds, ai, store, accounts, risk as riskeng
+from scanner import (passive, active, feeds, ai, store, accounts, risk as riskeng,
+                     orgs, exceptions, watchlist, assets, authscan, compliance, integrations, docs)
 from scanner.evidence import make_evidence, confidence_for, RULE_VERSION, ENGINE_VERSION
 from scanner.models import sort_findings
 from scanner.report import build_report
@@ -32,8 +33,9 @@ except Exception:
 SECRET = os.environ.get("RAQIB_SECRET") or hashlib.sha256(str(BASE).encode()).hexdigest()
 SELF_HOSTED = os.environ.get("RAQIB_SELF_HOSTED", "0") == "1"
 MAX_AI_FINDINGS = int(os.environ.get("RAQIB_MAX_AI", "8"))
+CRON_SECRET = os.environ.get("RAQIB_CRON_SECRET", "")
 
-app = FastAPI(title="Raqib — منصة إدارة سطح الهجوم", version="2.0")
+app = FastAPI(title="Raqib — منصة إدارة سطح الهجوم", version="3.0")
 SCANS = {}
 RATE = {}
 MAX_PER_10MIN = int(os.environ.get("RAQIB_RATE", "10"))
@@ -49,7 +51,57 @@ class ScanReq(BaseModel):
     active: bool = False
     criticality: str = "high"
     exposure: str = "public"
-    webhook: str = ""          # اختياري: إشعار فوري بعد الفحص (Integrations)
+    webhook: str = ""
+    schedule: str = ""          # لو موجود: يضيف الأصل لقائمة المتابعة
+
+
+class MemberReq(BaseModel):
+    email: str
+    role: str = "viewer"
+
+
+class RoleReq(BaseModel):
+    role: str
+
+
+class OrgReq(BaseModel):
+    name: str
+
+
+class WatchReq(BaseModel):
+    url: str
+    schedule: str = "daily"
+    criticality: str = "high"
+    exposure: str = "public"
+    alerts: dict = {}
+
+
+class ExcReq(BaseModel):
+    host: str
+    finding_id: str
+    title: str = ""
+    severity: str = "medium"
+    reason: str
+    days: int = 30
+
+
+class AuthzReq(BaseModel):
+    url: str
+    cookie_a: str = ""
+    cookie_b: str = ""
+    header_a: str = ""
+    header_b: str = ""
+    urls: list = []
+
+
+class AssetReq(BaseModel):
+    domain: str
+
+
+class IntReq(BaseModel):
+    kind: str
+    config: dict
+    name: str = ""
 
 
 def verify_token(host: str) -> str:
@@ -105,7 +157,6 @@ async def verify_ownership(host: str, netloc: str = None):
 
 
 async def verify_headers(resp_ok_headers, findings):
-    """إعادة تحقق سريعة لهيدرز الأمان: نقرة واحدة على نفس الصفحة."""
     confirmed = 0
     for f in findings:
         if f.category != "headers":
@@ -119,13 +170,38 @@ async def verify_headers(resp_ok_headers, findings):
     return confirmed
 
 
-async def execute_scan(url, host, netloc, use_active, criticality="high", exposure="public", progress=None):
+def current_user(request: Request):
+    auth = request.headers.get("authorization", "")
+    if not auth.lower().startswith("bearer "):
+        return None
+    return accounts.verify_token(auth.split(" ", 1)[1].strip(), SECRET)
+
+
+async def ctx(request: Request, perm: str = None):
+    """هوية + منظمة + دور + تحقق الصلاحية."""
+    uid = current_user(request)
+    if not uid:
+        raise HTTPException(401, "مش مسجّل دخول")
+    user = await accounts.by_id(uid)
+    if not user:
+        raise HTTPException(401, "الحساب مش موجود")
+    org = await orgs.ensure(uid, user["email"])
+    if not org:
+        raise HTTPException(500, "تعذّر تحميل المنظمة")
+    role = await orgs.role_of(org, uid)
+    if perm and not orgs.allowed(role, perm):
+        raise HTTPException(403, f"الدور «{orgs.ROLE_AR.get(role, role)}» مالوش صلاحية: "
+                                 f"{orgs.PERM_AR.get(perm, perm)}")
+    return {"uid": uid, "user": user, "org": org, "role": role}
+
+
+async def execute_scan(url, host, netloc, use_active, criticality="high", exposure="public",
+                       progress=None, org_id=None, org_name=None):
     async def p(step):
         if progress:
             await progress(step)
 
     t0 = time.time()
-    # فحوصات المسارات المكشوفة وFirebase بتحتاج إثبات ملكية (مش فحص سلبي بحت)
     verified = False
     if use_active:
         verified = True
@@ -144,7 +220,6 @@ async def execute_scan(url, host, netloc, use_active, criticality="high", exposu
         warnings.append("فحوصات الملفات المكشوفة وFirebase اتعطّلت لأن ملكية النطاق مش متأكدة. "
                         "أضف ملف التحقق أو سجل DNS وشغّل الفحص تاني عشان تشغيلها.")
 
-    # إعادة تحقق لهيدرز الأمان (Verification pass)
     await p("إعادة تحقق مستقلة")
     try:
         async with httpx.AsyncClient(timeout=12, headers={"User-Agent": passive.UA}) as c:
@@ -161,18 +236,25 @@ async def execute_scan(url, host, netloc, use_active, criticality="high", exposu
         if err:
             warnings.append(err)
 
+    await p("تقييم وضع البنية التحتية والسحابة")
+    posture = {}
+    try:
+        posture = await assets.posture(host, meta, allow_probe=verified)
+        findings.extend(assets.posture_findings(posture))
+    except Exception as e:
+        warnings.append("تعذّر تقييم البنية التحتية: " + str(e)[:100])
+
     await p("مطابقة NVD وEPSS وKEV")
     try:
         await feeds.enrich(findings)
     except Exception as e:
         warnings.append("تعذّر جلب بيانات NVD/EPSS: " + str(e)[:120])
 
-    # Evidence + Confidence لكل نتيجة
     await p("تسجيل الأدلة ومستوى الثقة")
     for f in findings:
         rechecked = bool(f.verification.get("still_missing") or f.verification.get("rechecked"))
-        deterministic = f.category in ("headers", "tls", "cookies", "dns", "exposure")
-        f.confidence = confidence_for(deterministic, rechecked or f.category in ("exposure", "secrets", "firebase"))
+        deterministic = f.category in ("headers", "tls", "cookies", "dns", "exposure", "posture")
+        f.confidence = confidence_for(deterministic, rechecked or f.category in ("exposure", "secrets", "firebase", "authz"))
         f.evidence_record = make_evidence(
             test_id=f.id,
             request_desc=f"GET {(meta.get('final_url') or url)} [{f.category}]",
@@ -181,12 +263,10 @@ async def execute_scan(url, host, netloc, use_active, criticality="high", exposu
             headers={"server": meta.get("server", ""), "content-type": meta.get("content_type", "")},
         )
 
-    # محرك المخاطر (أبعاد منفصلة)
     await p("حساب المخاطر")
     for f in findings:
         f.risk = riskeng.finding_risk(f, asset_criticality=criticality, exposure=exposure, confidence=f.confidence)
 
-    # طبقة الذكاء الاصطناعي (محدودة بأعلى النتائج لتظل سريعة)
     await p("شرح ذكي للنتائج")
     top = sorted(findings, key=lambda x: x.risk.get("score", 0), reverse=True)[:MAX_AI_FINDINGS]
     sem = asyncio.Semaphore(4)
@@ -200,7 +280,20 @@ async def execute_scan(url, host, netloc, use_active, criticality="high", exposu
 
     await asyncio.gather(*[one(f) for f in top])
 
+    exc_n = 0
+    if org_id:
+        try:
+            exc_n, _ = await exceptions.apply_to(findings, org_id, host)
+        except Exception:
+            exc_n = 0
+
+    compliance.enrich(findings)
     ordered = sort_findings(findings)
+    dicts = [f.to_dict() for f in ordered]
+    score = riskeng.site_score([d for d in dicts if d.get("status") != "accepted_risk"],
+                               criticality, exposure)
+    if exc_n:
+        score["excluded"] = exc_n
     scan = {
         "ok": True,
         "id": uuid.uuid4().hex[:12],
@@ -212,11 +305,16 @@ async def execute_scan(url, host, netloc, use_active, criticality="high", exposu
         "mode": "active" if use_active else "passive",
         "meta": meta,
         "warnings": warnings,
-        "findings": [f.to_dict() for f in ordered],
-        "score": riskeng.site_score([f.to_dict() for f in ordered], criticality, exposure),
+        "findings": dicts,
+        "score": score,
+        "posture": posture,
+        "compliance_summary": compliance.summary(dicts),
+        "exceptions_applied": exc_n,
+        "org": org_id,
+        "org_name": org_name,
         "engine": {"engine_version": ENGINE_VERSION, "rule_version": RULE_VERSION,
                    "ai_provider": (ordered[0].ai.get("provider") if ordered and ordered[0].ai else "none"),
-                   "sources": ["NVD", "FIRST EPSS", "CISA KEV", "Nuclei"]},
+                   "sources": ["NVD", "FIRST EPSS", "CISA KEV", "Nuclei", "crt.sh", "OWASP ASVS/WSTG", "CWE"]},
         "asset": {"criticality": criticality, "exposure": exposure},
         "verified": verified,
         "probed": res.get("probed", False),
@@ -224,19 +322,21 @@ async def execute_scan(url, host, netloc, use_active, criticality="high", exposu
     return scan
 
 
+def ai_label():
+    if ai.AI_BASE:
+        return "gemini" if "generativelanguage" in ai.AI_BASE else "openai-compatible"
+    return "hf" if ai.HF_TOKEN else "knowledge-base"
+
+
 @app.get("/api/health")
 async def health():
-    return {"ok": True, "service": "raqib", "version": "2.0", "self_hosted": SELF_HOSTED,
-            "ai": "hf" if ai.HF_TOKEN else ("openai-compatible" if ai.AI_BASE else "knowledge-base")}
+    return {"ok": True, "service": "raqib", "version": "3.0", "self_hosted": SELF_HOSTED,
+            "ai": ai_label(), "ai_model": os.environ.get("RAQIB_AI_MODEL", ""),
+            "keys": len(ai.AI_KEYS), "storage": "github" if store.enabled() else "local",
+            "orgs": True, "rbac": True}
 
 
-def current_user(request: Request):
-    auth = request.headers.get("authorization", "")
-    if not auth.lower().startswith("bearer "):
-        return None
-    uid = accounts.verify_token(auth.split(" ", 1)[1].strip(), SECRET)
-    return uid
-
+# ---------------------------- الحسابات والمنظمات ----------------------------
 
 @app.post("/api/auth/signup")
 async def api_signup(req: AuthReq, request: Request):
@@ -245,7 +345,9 @@ async def api_signup(req: AuthReq, request: Request):
     user, err = await accounts.signup(req.email, req.password)
     if not user:
         raise HTTPException(400, err or "تعذّر إنشاء الحساب")
-    return {"user": user, "token": accounts.make_token(user["id"], SECRET)}
+    org = await orgs.ensure(user["id"], user["email"])
+    return {"user": user, "token": accounts.make_token(user["id"], SECRET),
+            "org": (await orgs.public(org))}
 
 
 @app.post("/api/auth/login")
@@ -255,16 +357,63 @@ async def api_login(req: AuthReq, request: Request):
     user = await accounts.login(req.email, req.password)
     if not user:
         raise HTTPException(401, "الإيميل أو الباسورد غلط")
-    return {"user": user, "token": accounts.make_token(user["id"], SECRET)}
+    org = await orgs.ensure(user["id"], user["email"])
+    return {"user": user, "token": accounts.make_token(user["id"], SECRET),
+            "org": (await orgs.public(org))}
 
 
 @app.get("/api/me")
 async def api_me(request: Request):
-    uid = current_user(request)
-    if not uid:
-        raise HTTPException(401, "مش مسجّل دخول")
-    return {"user_id": uid}
+    c = await ctx(request)
+    org = c["org"]
+    role = c["role"]
+    return {"user": c["user"], "org": await orgs.public(org), "role": role,
+            "role_ar": orgs.ROLE_AR.get(role, role), "perms": orgs.perms_for(role),
+            "perm_labels": orgs.PERM_AR, "can": {p: orgs.allowed(role, p) for p in orgs.PERMS}}
 
+
+@app.patch("/api/org")
+async def api_org_rename(req: OrgReq, request: Request):
+    c = await ctx(request, "org:manage")
+    org = await orgs.rename(c["org"]["id"], req.name)
+    return {"org": await orgs.public(org)}
+
+
+@app.post("/api/org/members")
+async def api_member_add(req: MemberReq, request: Request):
+    c = await ctx(request, "member:manage")
+    target = await accounts.by_email(req.email)
+    if not target:
+        raise HTTPException(404, "مفيش حساب بالإيميل ده. لازم يعمل حساب الأول على المنصة.")
+    if req.role == "owner":
+        raise HTTPException(400, "مينفعش تضيف مالك تاني. استخدم نقل الملكية.")
+    org, err = await orgs.add_member(c["org"]["id"], target["id"], target["email"], req.role)
+    if err:
+        raise HTTPException(400, err)
+    return {"org": await orgs.public(org)}
+
+
+@app.patch("/api/org/members/{uid}")
+async def api_member_role(uid: str, req: RoleReq, request: Request):
+    c = await ctx(request, "member:manage")
+    if uid == c["uid"]:
+        raise HTTPException(400, "مينفعش تغيّر دورك بنفسك")
+    org, err = await orgs.set_role(c["org"]["id"], uid, req.role)
+    if err:
+        raise HTTPException(400, err)
+    return {"org": await orgs.public(org)}
+
+
+@app.delete("/api/org/members/{uid}")
+async def api_member_remove(uid: str, request: Request):
+    c = await ctx(request, "member:manage")
+    org, err = await orgs.remove_member(c["org"]["id"], uid)
+    if err:
+        raise HTTPException(400, err)
+    return {"org": await orgs.public(org)}
+
+
+# ---------------------------- الفحص ----------------------------
 
 @app.get("/api/verify/{host:path}")
 async def verify_info(host: str):
@@ -283,33 +432,55 @@ async def start_scan(req: ScanReq, request: Request):
     ip = request.client.host if request.client else "?"
     rate_ok(ip)
     url, host, netloc = clean_target(req.url)
+    c = None
+    if current_user(request):
+        c = await ctx(request, "scan:run")
     if req.active:
+        if not c or not orgs.allowed(c["role"], "scan:active"):
+            raise HTTPException(403, "الفحص النشط محتاج تسجيل دخول بدور محلل أو أعلى.")
         ok, msg = await verify_ownership(host, netloc)
         if not ok:
             raise HTTPException(403, "الفحص النشط محتاج إثبات ملكية النطاق أولًا. " + msg)
-    scan = await execute_scan(url, host, netloc, req.active, req.criticality, req.exposure)
-    scan["owner"] = current_user(request)
+    scan = await execute_scan(url, host, netloc, req.active, req.criticality, req.exposure,
+                              org_id=(c or {}).get("org", {}).get("id"),
+                              org_name=(c or {}).get("org", {}).get("name"))
+    scan["owner"] = (c or {}).get("uid")
     if not scan.get("ok"):
         raise HTTPException(400, scan.get("error", "فشل الفحص"))
+    try:
+        hist = await store.history(host, 2)
+        scan["change"] = store.compare(hist[0] if hist else None, scan)
+        scan["trend"] = [{"created": h.get("created"), "risk": (h.get("score") or {}).get("risk")}
+                         for h in reversed(hist)]
+        scan["history_saved"] = await store.save(scan)
+    except Exception as e:
+        scan["history_saved"] = False
+        scan["history_error"] = str(e)[:120]
+
+    if c:
+        try:
+            await watchlist.touch(c["org"]["id"], host, scan)
+            if req.schedule:
+                await watchlist.upsert(c["org"]["id"], host, url, req.criticality, req.exposure,
+                                       req.schedule, {}, c["uid"])
+            if req.webhook.startswith("https://") or scan.get("change", {}).get("new"):
+                scan["integrations"] = await integrations.deliver(c["org"]["id"], scan)
+        except Exception as e:
+            scan["integration_error"] = str(e)[:120]
+
     if req.webhook.startswith("https://"):
         try:
-            async with httpx.AsyncClient(timeout=10) as c:
-                await c.post(req.webhook, json={
+            async with httpx.AsyncClient(timeout=10) as hc:
+                await hc.post(req.webhook, json={
                     "event": "scan.completed", "host": host, "scan_id": scan["id"],
                     "risk": scan["score"].get("risk"), "grade": scan["score"].get("grade"),
                     "findings": len(scan["findings"]), "change": scan.get("change", {}),
                     "report": f"{os.environ.get('RAQIB_PUBLIC_URL','')}/api/scan/{scan['id']}/report",
                 })
             scan["webhook_sent"] = True
-        except Exception as e:
+        except Exception:
             scan["webhook_sent"] = False
-    try:
-        hist = await store.history(host, 1)
-        scan["change"] = store.compare(hist[0] if hist else None, scan)
-        scan["history_saved"] = await store.save(scan)
-    except Exception as e:
-        scan["history_saved"] = False
-        scan["history_error"] = str(e)[:120]
+
     SCANS[scan["id"]] = scan
     try:
         (DATA / f"{scan['id']}.json").write_text(json.dumps(scan, ensure_ascii=False), encoding="utf-8")
@@ -318,29 +489,99 @@ async def start_scan(req: ScanReq, request: Request):
     return scan
 
 
-@app.get("/api/scan/{scan_id}")
-async def get_scan(scan_id: str):
+def load_scan(scan_id):
     s = SCANS.get(scan_id)
     if s:
         return s
     p = DATA / f"{scan_id}.json"
     if p.exists():
         return json.loads(p.read_text(encoding="utf-8"))
-    raise HTTPException(404, "الفحص مش موجود")
+    return None
+
+
+@app.get("/api/scan/{scan_id}")
+async def get_scan(scan_id: str):
+    s = load_scan(scan_id)
+    if not s:
+        raise HTTPException(404, "الفحص مش موجود")
+    return s
 
 
 @app.get("/api/scan/{scan_id}/report", response_class=HTMLResponse)
-async def report(scan_id: str, download: int = 0):
-    s = SCANS.get(scan_id)
+async def report(scan_id: str, view: str = "tech", download: int = 0):
+    s = load_scan(scan_id)
     if not s:
-        p = DATA / f"{scan_id}.json"
-        if p.exists():
-            s = json.loads(p.read_text(encoding="utf-8"))
-        else:
-            raise HTTPException(404, "الفحص مش موجود")
-    html = build_report(s)
-    headers = {"Content-Disposition": f'attachment; filename="raqib-{scan_id}.html"'} if download else {}
+        raise HTTPException(404, "الفحص مش موجود")
+    html = build_report(s, "exec" if view.startswith("exec") else "tech")
+    suffix = "exec" if view.startswith("exec") else "tech"
+    headers = {"Content-Disposition": f'attachment; filename="raqib-{scan_id}-{suffix}.html"'} if download else {}
     return HTMLResponse(html, headers=headers)
+
+
+@app.get("/api/scan/{scan_id}/pdf")
+async def report_pdf(scan_id: str, view: str = "tech"):
+    s = load_scan(scan_id)
+    if not s:
+        raise HTTPException(404, "الفحص مش موجود")
+    v = "exec" if view.startswith("exec") else "tech"
+    try:
+        data = build_pdf(s, v)
+    except Exception as e:
+        raise HTTPException(500, f"تعذّر توليد PDF: {e}")
+    return Response(content=data, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="raqib-{scan_id}-{v}.pdf"'})
+
+
+@app.get("/api/scan/{scan_id}/json")
+async def report_json(scan_id: str):
+    s = load_scan(scan_id)
+    if not s:
+        raise HTTPException(404, "الفحص مش موجود")
+    return JSONResponse(s, headers={"Content-Disposition": f'attachment; filename="raqib-{scan_id}.json"'})
+
+
+@app.get("/api/scan/{scan_id}/sarif")
+async def report_sarif(scan_id: str):
+    s = load_scan(scan_id)
+    if not s:
+        raise HTTPException(404, "الفحص مش موجود")
+    return JSONResponse(integrations.sarif(s),
+                        headers={"Content-Disposition": f'attachment; filename="raqib-{scan_id}.sarif"'})
+
+
+@app.post("/api/scan/authz")
+async def scan_authz(req: AuthzReq, request: Request):
+    c = await ctx(request, "scan:authz")
+    url, host, netloc = clean_target(req.url)
+    ok, msg = await verify_ownership(host, netloc)
+    if not ok:
+        raise HTTPException(403, "فحص الصلاحيات محتاج إثبات ملكية النطاق أولًا. " + msg)
+
+    def sess(cookie, header):
+        s = {}
+        if cookie:
+            s["Cookie"] = cookie
+        if header:
+            s["Authorization"] = header if " " in header else "Bearer " + header
+        return s
+
+    res = await authscan.run_authz(url, sess(req.cookie_a, req.header_a),
+                                   sess(req.cookie_b, req.header_b), req.urls or None)
+    if not res.get("ok"):
+        raise HTTPException(400, res.get("error", "تعذّر الفحص"))
+    findings = res["findings"]
+    for f in findings:
+        f.risk = riskeng.finding_risk(f, "high", "authenticated", f.confidence)
+        f.evidence_record = make_evidence(test_id=f.id, request_desc="GET " + url,
+                                          response_excerpt=f.evidence, status_code=200)
+        try:
+            f.ai = await ai.explain(f, {})
+        except Exception:
+            f.ai = {}
+    compliance.enrich(findings)
+    return {"ok": True, "host": host, "tested": res["tested"], "targets": res["targets"],
+            "findings": [f.to_dict() for f in findings],
+            "score": riskeng.site_score([f.to_dict() for f in findings], "high", "authenticated")}
 
 
 @app.get("/api/history/{host:path}")
@@ -348,34 +589,237 @@ async def get_history(host: str, limit: int = 8):
     return {"host": host, "enabled": store.enabled(), "scans": await store.history(host, limit)}
 
 
-@app.get("/api/scan/{scan_id}/pdf")
-async def report_pdf(scan_id: str):
-    s = SCANS.get(scan_id)
-    if not s:
-        p = DATA / f"{scan_id}.json"
-        if p.exists():
-            s = json.loads(p.read_text(encoding="utf-8"))
-        else:
-            raise HTTPException(404, "الفحص مش موجود")
+# ---------------------------- الأصول وقائمة المتابعة ----------------------------
+
+@app.get("/api/assets")
+async def api_assets(request: Request):
+    c = await ctx(request, "org:read")
+    d = await docs.load("assets.json", {"items": []})
+    items = [i for i in d.get("items", []) if i.get("org") == c["org"]["id"]]
+    items.sort(key=lambda x: x.get("last_seen", 0), reverse=True)
+    return {"count": len(items), "assets": items}
+
+
+@app.post("/api/assets/discover")
+async def api_assets_discover(req: AssetReq, request: Request):
+    c = await ctx(request, "asset:manage")
+    domain = req.domain.strip().lower().replace("https://", "").replace("http://", "").split("/")[0]
+    if "." not in domain:
+        raise HTTPException(400, "اكتب نطاق صحيح")
+    res = await assets.discover(domain)
+    now = int(time.time())
+    org_id = c["org"]["id"]
+
+    def apply(d):
+        items = d.setdefault("items", [])
+        index = {(i.get("org"), i.get("host")): i for i in items}
+        for h in res["hosts"]:
+            key = (org_id, h["host"])
+            row = index.get(key)
+            if row:
+                row.update({"last_seen": now, "status": h["status"], "server": h["server"],
+                            "title": h["title"], "provider": h["provider"], "alive": h["alive"]})
+            else:
+                items.append({"org": org_id, "host": h["host"], "first_seen": now, "last_seen": now,
+                              "status": h["status"], "server": h["server"], "title": h["title"],
+                              "provider": h["provider"], "alive": h["alive"], "domain": domain})
+        return d
+
+    await docs.mutate("assets.json", apply, f"assets {domain}")
+    return res
+
+
+@app.get("/api/watchlist")
+async def api_watch_list(request: Request):
+    c = await ctx(request, "org:read")
+    return {"items": await watchlist.list_for(c["org"]["id"]),
+            "schedules": [{"id": k, "ar": v} for k, v in watchlist.SCHEDULE_AR.items()]}
+
+
+@app.post("/api/watchlist")
+async def api_watch_add(req: WatchReq, request: Request):
+    c = await ctx(request, "watchlist:manage")
+    url, host, netloc = clean_target(req.url)
+    item, err = await watchlist.upsert(c["org"]["id"], host, url, req.criticality, req.exposure,
+                                       req.schedule, req.alerts, c["uid"])
+    if err:
+        raise HTTPException(400, err)
+    return {"item": item, "items": await watchlist.list_for(c["org"]["id"])}
+
+
+@app.patch("/api/watchlist/{host}")
+async def api_watch_patch(host: str, req: dict, request: Request):
+    c = await ctx(request, "watchlist:manage")
+    items = await watchlist.update(c["org"]["id"], host,
+                                   schedule=req.get("schedule"), paused=req.get("paused"),
+                                   alerts=req.get("alerts"))
+    return {"items": items}
+
+
+@app.post("/api/watchlist/{host}/run")
+async def api_watch_run(host: str, request: Request):
+    c = await ctx(request, "watchlist:manage")
+    items = [i for i in await watchlist.list_for(c["org"]["id"]) if i["host"] == host]
+    if not items:
+        raise HTTPException(404, "الأصل مش في قائمة المتابعة")
+    it = items[0]
+    scan = await execute_scan(it["url"], host, host, False, it.get("criticality", "high"),
+                              it.get("exposure", "public"), org_id=c["org"]["id"],
+                              org_name=c["org"].get("name"))
+    if not scan.get("ok"):
+        raise HTTPException(400, scan.get("error", "فشل الفحص"))
     try:
-        data = build_pdf(s)
-    except Exception as e:
-        raise HTTPException(500, f"تعذّر توليد PDF: {e}")
-    return Response(content=data, media_type="application/pdf",
-                    headers={"Content-Disposition": f'attachment; filename="raqib-{scan_id}.pdf"'})
+        hist = await store.history(host, 2)
+        scan["change"] = store.compare(hist[0] if hist else None, scan)
+        scan["history_saved"] = await store.save(scan)
+    except Exception:
+        scan["history_saved"] = False
+    SCANS[scan["id"]] = scan
+    try:
+        (DATA / f"{scan['id']}.json").write_text(json.dumps(scan, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+    await watchlist.touch(c["org"]["id"], host, scan)
+    ch = scan.get("change") or {}
+    prev, now = ch.get("risk_prev"), ch.get("risk_now")
+    if ch.get("new") or (prev is not None and now is not None and now - prev >= 5):
+        try:
+            scan["integrations"] = await integrations.deliver(c["org"]["id"], scan,
+                                                              "تغيير أمني في الفحص المجدول")
+        except Exception:
+            pass
+    return {"scan": scan, "items": await watchlist.list_for(c["org"]["id"])}
 
 
-@app.get("/api/scan/{scan_id}/json")
-async def report_json(scan_id: str):
-    s = SCANS.get(scan_id)
-    if not s:
-        p = DATA / f"{scan_id}.json"
-        if p.exists():
-            s = json.loads(p.read_text(encoding="utf-8"))
-        else:
-            raise HTTPException(404, "الفحص مش موجود")
-    return JSONResponse(s, headers={"Content-Disposition": f'attachment; filename="raqib-{scan_id}.json"'})
+@app.delete("/api/watchlist/{host}")
+async def api_watch_del(host: str, request: Request):
+    c = await ctx(request, "watchlist:manage")
+    return {"items": await watchlist.remove(c["org"]["id"], host)}
 
+
+# ---------------------------- الاستثناءات ----------------------------
+
+@app.get("/api/exceptions")
+async def api_exc_list(request: Request, host: str = ""):
+    c = await ctx(request, "org:read")
+    return {"items": await exceptions.list_for(c["org"]["id"], host or None)}
+
+
+@app.post("/api/exceptions")
+async def api_exc_add(req: ExcReq, request: Request):
+    c = await ctx(request, "exception:manage")
+    item, err = await exceptions.add(c["org"]["id"], req.host.strip().lower(), req.finding_id,
+                                     req.title, req.severity, req.reason, req.days, c["uid"])
+    if err:
+        raise HTTPException(400, err)
+    return {"item": item, "items": await exceptions.list_for(c["org"]["id"])}
+
+
+@app.delete("/api/exceptions/{exc_id}")
+async def api_exc_revoke(exc_id: str, request: Request):
+    c = await ctx(request, "exception:manage")
+    items, err = await exceptions.revoke(c["org"]["id"], exc_id)
+    if err:
+        raise HTTPException(400, err)
+    return {"items": items}
+
+
+# ---------------------------- التكاملات ----------------------------
+
+@app.get("/api/integrations")
+async def api_int_list(request: Request):
+    c = await ctx(request, "org:read")
+    return {"items": await integrations.list_for(c["org"]["id"]),
+            "kinds": [{"id": k, "ar": v} for k, v in integrations.KINDS.items()]}
+
+
+@app.post("/api/integrations")
+async def api_int_add(req: IntReq, request: Request):
+    c = await ctx(request, "integration:manage")
+    item, err = await integrations.upsert(c["org"]["id"], req.kind, req.config, req.name)
+    if err:
+        raise HTTPException(400, err)
+    return {"item": {"id": item["id"], "kind": item["kind"]},
+            "items": await integrations.list_for(c["org"]["id"])}
+
+
+@app.delete("/api/integrations/{iid}")
+async def api_int_del(iid: str, request: Request):
+    c = await ctx(request, "integration:manage")
+    return {"items": await integrations.remove(c["org"]["id"], iid)}
+
+
+@app.post("/api/integrations/test")
+async def api_int_test(request: Request):
+    c = await ctx(request, "integration:manage")
+    demo = {"id": "demo", "host": "example.com", "created": time.time(),
+            "score": {"risk": 42.0, "grade": "خطر متوسط", "counts": {"high": 1, "medium": 2}},
+            "findings": []}
+    return {"results": await integrations.deliver(c["org"]["id"], demo, "رسالة تجربة من رَاقِب")}
+
+
+# ---------------------------- الفحص المجدول (Cron) ----------------------------
+
+def cron_ok(request: Request):
+    given = request.headers.get("x-raqib-cron", "")
+    if CRON_SECRET and hmac.compare_digest(given, CRON_SECRET):
+        return True
+    auth = request.headers.get("authorization", "")
+    tok = os.environ.get("RAQIB_GH_TOKEN", "")
+    return bool(tok and auth.lower().startswith("bearer ") and hmac.compare_digest(auth.split(" ", 1)[1], tok))
+
+
+@app.get("/api/cron/due")
+async def cron_due(request: Request):
+    if not cron_ok(request):
+        raise HTTPException(401, "مفتاح الفحص المجدول غلط")
+    items = await watchlist.due()
+    return {"due": len(items), "items": [{"host": i["host"], "org": i["org"],
+                                          "schedule": i["schedule"]} for i in items]}
+
+
+@app.post("/api/cron/run")
+async def cron_run(request: Request, limit: int = 1, force: int = 0):
+    if not cron_ok(request):
+        raise HTTPException(401, "مفتاح الفحص المجدول غلط")
+    items = await watchlist.all_items() if force else await watchlist.due()
+    out = []
+    for it in items[:max(1, limit)]:
+        org = await orgs.get(it["org"])
+        scan = await execute_scan(it["url"], it["host"], it["host"], False,
+                                  it.get("criticality", "high"), it.get("exposure", "public"),
+                                  org_id=it["org"], org_name=(org or {}).get("name"))
+        if not scan.get("ok"):
+            out.append({"host": it["host"], "ok": False, "error": scan.get("error")})
+            continue
+        try:
+            hist = await store.history(it["host"], 2)
+            scan["change"] = store.compare(hist[0] if hist else None, scan)
+            scan["history_saved"] = await store.save(scan)
+        except Exception:
+            scan["history_saved"] = False
+        SCANS[scan["id"]] = scan
+        try:
+            (DATA / f"{scan['id']}.json").write_text(json.dumps(scan, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
+        await watchlist.touch(it["org"], it["host"], scan)
+        ch = scan.get("change") or {}
+        prev, now = ch.get("risk_prev"), ch.get("risk_now")
+        changed = bool(ch.get("new")) or (prev is not None and now is not None and now - prev >= 5)
+        sent = []
+        if changed:
+            try:
+                sent = await integrations.deliver(it["org"], scan, "تغيير أمني في الفحص المجدول")
+            except Exception:
+                sent = []
+        out.append({"host": it["host"], "ok": True, "scan_id": scan["id"],
+                    "risk": (scan.get("score") or {}).get("risk"), "change": ch,
+                    "changed": changed, "alerts": sent})
+    return {"ran": len(out), "results": out, "remaining": max(0, len(items) - len(out))}
+
+
+# ---------------------------- الواجهة ----------------------------
 
 @app.get("/", response_class=HTMLResponse)
 async def index():
