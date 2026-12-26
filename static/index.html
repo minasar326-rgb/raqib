@@ -385,6 +385,8 @@ async function ghPollOnce(){
       if(box) box.innerHTML = `<div class="verify">✅ تم التحقق من ملكية <b>${esc(r.site||p.host)}</b> من المستودع <b>${esc(r.repo)}</b>. الفحص المعمّق اتفعّل — اضغط «ابدأ الفحص».</div>`;
       const t=$("#target"); if(t && !t.value) t.value = r.site || p.host;
       showVerify();
+      if(box) box.innerHTML += '<div class="hint">بشغّل الفحص المعمّق دلوقتي…</div>';
+      const go=$("#go"); if(go && ($("#target").value||"").trim()){ setTimeout(()=>go.click(), 400); }
       return true;
     }
     if(r.status==="no_match"){

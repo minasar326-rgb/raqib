@@ -161,12 +161,22 @@ async def exchange(client_id, client_secret, code, redirect_uri):
 
 async def verified_host(host):
     d = await docs.load(VERIFY_PATH, {"hosts": {}})
-    return (d.get("hosts") or {}).get((host or "").lower())
+    hosts = d.get("hosts") or {}
+    h = (host or "").strip().lower().rstrip(".")
+    if h.startswith("www."):
+        h = h[4:]
+    for key in (h, "www." + h, h.split(":")[0]):
+        if key in hosts:
+            return hosts[key]
+    return None
 
 
 async def save_verification(host, repo, login, by=""):
     def apply(d):
-        d.setdefault("hosts", {})[(host or "").lower()] = {
+        key = (host or "").strip().lower().rstrip(".")
+        if key.startswith("www."):
+            key = key[4:]
+        d.setdefault("hosts", {})[key] = {
             "provider": "github", "repo": repo, "login": login,
             "at": int(time.time()), "by": by,
         }
