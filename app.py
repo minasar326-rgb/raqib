@@ -156,6 +156,43 @@ async def verify_ownership(host: str, netloc: str = None):
     return False, "مافيش إثبات ملكية"
 
 
+def apply_platform_context(host, findings, warnings):
+    """لو النطاق تابع لمنصة مشتركة (github.io وغيره)، سجلات DNS مش في إيد صاحبه."""
+    platform = passive.shared_platform(host)
+    if not platform:
+        return 0
+    n = 0
+    for f in findings:
+        if f.category == "dns" and f.id.startswith("dns-") and f.severity != "info":
+            f.owner_actionable = False
+            f.out_of_control = (f"النطاق الأساسي {platform} مش ملكك — سجلات البريد وDNS "
+                                f"مسؤولية المنصة اللي مستضيفة الموقع، مش مسؤوليتك.")
+            f.severity = "info"
+            f.impact = f.out_of_control
+            f.fix = (f"مش هتقدر تضيف السجل ده من عندك. الحل الوحيد: دومين خاص بيك "
+                     f"(مثال yourname.com) مربوط بالموقع، وبعدها تقدر تظبط SPF وDMARC وDNSSEC.")
+            n += 1
+    # هيدرز الأمان كمان مش بتتظبط من لوحة المنصة، بس جزء منها ممكن من داخل الصفحة
+    h = 0
+    for f in findings:
+        if f.category == "headers":
+            h += 1
+            note = (" على {p} مفيش طريقة تضيف الهيدر ده من لوحة التحكم؛ ممكن تحقق جزء منه من داخل "
+                    "الصفحة بـ<meta http-equiv>، أو تربط دومين خاص باستضافة تسمح بالهيدرز."
+                    .replace("{p}", platform))
+            if not f.fix.rstrip().endswith("."):
+                f.fix = (f.fix or "").rstrip() + "."
+            f.fix = f.fix + note
+            f.out_of_control = (f"الهيدر بيتبعت من {platform} مش من كودك — الإصلاح الكامل محتاج "
+                                f"دومين واستضافة تتحكم في الهيدرز.")
+    if n:
+        warnings.append(f"الموقع مستضاف على {platform}، و{n} ملاحظة DNS (SPF/DMARC) مش في إيدك — "
+                        f"اتحسبت كمعلومة بس ومش داخلة في درجة الخطر.")
+    if h:
+        warnings.append(f"و{h} هيدر أمان بيتبعت من {platform} نفسه — تقدر تحقق جزء منه من داخل "
+                        f"الصفحة، والباقي محتاج دومين واستضافة تتحكم في الهيدرز.")
+    return n
+
 async def verify_headers(resp_ok_headers, findings):
     confirmed = 0
     for f in findings:
@@ -219,6 +256,8 @@ async def execute_scan(url, host, netloc, use_active, criticality="high", exposu
     if not verified:
         warnings.append("فحوصات الملفات المكشوفة وFirebase اتعطّلت لأن ملكية النطاق مش متأكدة. "
                         "أضف ملف التحقق أو سجل DNS وشغّل الفحص تاني عشان تشغيلها.")
+
+    apply_platform_context(host, findings, warnings)
 
     await p("إعادة تحقق مستقلة")
     try:
@@ -290,10 +329,16 @@ async def execute_scan(url, host, netloc, use_active, criticality="high", exposu
     compliance.enrich(findings)
     ordered = sort_findings(findings)
     dicts = [f.to_dict() for f in ordered]
-    score = riskeng.site_score([d for d in dicts if d.get("status") != "accepted_risk"],
+    score = riskeng.site_score([d for d in dicts
+                                if d.get("status") != "accepted_risk"
+                                and d.get("owner_actionable", True)],
                                criticality, exposure)
     if exc_n:
         score["excluded"] = exc_n
+    ooc = [d for d in dicts if not d.get("owner_actionable", True)]
+    if ooc:
+        score["out_of_control"] = len(ooc)
+    scan_platform = passive.shared_platform(host)
     scan = {
         "ok": True,
         "id": uuid.uuid4().hex[:12],
@@ -310,6 +355,7 @@ async def execute_scan(url, host, netloc, use_active, criticality="high", exposu
         "posture": posture,
         "compliance_summary": compliance.summary(dicts),
         "exceptions_applied": exc_n,
+        "platform": scan_platform,
         "org": org_id,
         "org_name": org_name,
         "engine": {"engine_version": ENGINE_VERSION, "rule_version": RULE_VERSION,

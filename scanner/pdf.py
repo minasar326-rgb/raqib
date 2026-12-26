@@ -79,6 +79,10 @@ def build_pdf(scan, view="tech") -> bytes:
     pdf.set_font("ar", "", 9)
     pdf.set_text_color(90, 90, 90)
     pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(W, 5, _ar("الدرجة من 100 — كل ما زاد الرقم زاد الخطر."), align="R", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("ar", "", 9)
+    pdf.set_text_color(90, 90, 90)
+    pdf.set_x(pdf.l_margin)
     pdf.multi_cell(W, 5, _ar(score.get("model", "")), align="R", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(2)
 
@@ -112,6 +116,7 @@ def build_pdf(scan, view="tech") -> bytes:
             ("الدليل", (ev.get("response_excerpt") or f.get("evidence") or "")[:300]),
             ("التأثير", a.get("impact") or f.get("impact") or ""),
             ("الحل", a.get("fix") or f.get("fix") or ""),
+            ("خارج سيطرتك", f.get("out_of_control") or "" if f.get("owner_actionable") is False else ""),
             ("التحقق", ans.get("verify") or ""),
         ]
         for label, val in rows:
@@ -170,6 +175,10 @@ def _build_exec(scan) -> bytes:
     pdf.set_text_color(*col)
     pdf.cell(W, 13, _ar(f"درجة الخطورة {_num(risk)} من 100 — {score.get('grade','')}"), align="R",
              new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("ar", "", 9)
+    pdf.set_text_color(90, 90, 90)
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(W, 5, _ar("الدرجة من 100 — كل ما زاد الرقم زاد الخطر."), align="R", new_x="LMARGIN", new_y="NEXT")
     counts = score.get("counts", {})
     pdf.set_font("ar", "", 10)
     pdf.set_text_color(60, 60, 60)

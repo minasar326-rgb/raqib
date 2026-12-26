@@ -172,18 +172,21 @@ def _exec_body(scan):
         for f in top[:5])
 
     exc = scan.get("exceptions_applied") or 0
+    ooc = (score.get("out_of_control") or 0)
     return f"""
   <div class="hero">
     <div class="risk" style="color:{_color(risk)}">{_fmt(risk)}<small>من 100</small></div>
     <div>
       <div style="font-size:1.15rem;font-weight:600">{_e(score.get('grade'))}</div>
-      <div class="sub" style="margin:0">درجة الخطر محسوبة من شدة كل نتيجة × احتمالية استغلالها × أهمية الأصل،
+      <div style="font-weight:600">درجة الخطر: {_fmt(risk)} من 100 — كل ما زاد الرقم زاد الخطر</div>
+      <div class="sub" style="margin:0">الدرجة محسوبة من شدة كل نتيجة × احتمالية استغلالها × أهمية الأصل،
       مدموجة باحتمال مركّب. طريقة الحساب موضّحة في التقرير الفني.</div>
       {_spark(scan.get('trend'))}
     </div>
   </div>
   <div class="cards">{cards}</div>
   {f'<p class="sub">{exc} نتيجة مستثناة بقرار «مخاطرة مقبولة» ساري ومش محسوبة في الدرجة.</p>' if exc else ''}
+  {f'<p class="sub">{ooc} ملاحظة خارج سيطرتك (مسؤولية منصة الاستضافة) ومش محسوبة في الدرجة.</p>' if ooc else ''}
   <h2>أهم المخاطر على الأعمال</h2>
   {tops or '<p>مافيش مخاطر تستاهل قرار في نطاق الفحص ده.</p>'}
   <h2>القرارات والتوصيات المطلوبة</h2>
@@ -226,6 +229,7 @@ def _tech_body(scan):
       </header>
       {('<p class="cve">' + " · ".join(bits) + '</p>') if bits else ''}
       {_compliance_rows(x)}
+      {('<div class="verify" style="border-color:#b7791f"><b>خارج سيطرتك:</b> ' + _e(x.get('out_of_control')) + '</div>') if x.get('owner_actionable') is False else ''}
       {f'<div class="verify"><b>مخاطرة مقبولة حتى {_e(_when(exc.get("expires_at")))}</b> — السبب: {_e(exc.get("reason"))}</div>' if exc else ''}
       <div class="qa"><b>١) إيه المشكلة؟</b> {_e(ai_d.get('explanation') or x.get('description') or x.get('title'))}</div>
       <div class="qa"><b>٢) فين بالظبط؟</b> <bdi dir="ltr">{_e(ev.get('request',''))}</bdi></div>
@@ -272,6 +276,7 @@ def build_report(scan, view="tech") -> str:
   <div class="sub">الهدف: <bdi dir="ltr">{_e(target)}</bdi> · التاريخ: {_e(_when(scan.get('created')))} ·
   نوع الفحص: {_e(scan.get('mode_ar','سلبي'))} · المدة: {_e(scan.get('duration','—'))} ثانية ·
   المنظمة: {_e(scan.get('org_name') or '—')}</div>
+  {f'<div class="sub" style="font-weight:600;color:{_color(risk)}">درجة الخطر: {_fmt(risk)} من 100 — كل ما زاد الرقم زاد الخطر ({_e(score.get("grade"))})</div>' if view != 'exec' else ''}
   {body if view == 'exec' else ''}
   {f'<div class="cards">{cards}</div>' if view != 'exec' else ''}
   {'' if view == 'exec' else body}

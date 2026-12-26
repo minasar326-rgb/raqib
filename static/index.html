@@ -375,7 +375,7 @@ function render(s){
     const ev=f.evidence_record||{}, a=f.ai||{}, ans=a.answer||{}, r=f.risk||{}, fac=r.factors||{};
     const comp=f.compliance||{}, ow=comp.owasp||{};
     const frow=(k,l)=>fac[k]?`<tr><td>${l}</td><td>${fac[k].value}</td><td>${fac[k].weight}</td><td>${esc(fac[k].note)}</td></tr>`:"";
-    const exc=f.exception;
+    const exc=(f.exception&&f.exception.id)?f.exception:null;
     return `<div class="finding">
       <div><span class="tag ${f.severity==='critical'?'crit':f.severity==='high'?'high':f.severity==='medium'?'med':f.severity==='low'?'low':'info'}">${sevAr[f.severity]||f.severity}</span>
       <span class="tag conf">${confAr[f.confidence]||f.confidence}</span>
@@ -383,6 +383,7 @@ function render(s){
       <span class="tag conf">${statusAr[f.status]||f.status||"جديدة"}</span>
       <b style="font-size:.95rem">${i+1}. ${esc(f.title)}</b></div>
       <div class="meta">المعايير: OWASP ${esc(ow.id||"—")} ${esc(ow.name||"")} · ASVS ${esc(comp.asvs||"—")} · WSTG ${esc(comp.wstg||"—")} · ${esc(comp.cwe||"—")}</div>
+      ${f.owner_actionable===false?`<div class="hint" style="color:var(--high)">⚠️ خارج سيطرتك — ${esc(f.out_of_control||"")}</div>`:""}
       ${exc?`<div class="verify"><b>مخاطرة مقبولة</b> — السبب: ${esc(exc.reason)} (تنتهي بعد ${exc.expires_in_days} يوم)</div>`:""}
       <div class="qa"><b>١) إيه المشكلة؟</b> ${esc(a.explanation||f.description||f.title)}</div>
       <div class="qa"><b>٢) فين بالظبط؟</b> <bdi dir="ltr">${esc(ev.request||"")}</bdi></div>
@@ -411,7 +412,10 @@ function render(s){
   $("#result").innerHTML = `
     <div class="panel">
       <div class="hero">
-        <div class="gauge" style="color:${color}">${risk}<small>من 100</small></div>
+        <div>
+          <div class="gauge" style="color:${color}">${risk}<small>من 100</small></div>
+          <div class="hint" style="margin-top:.2rem">درجة الخطر — كل ما زاد الرقم زاد الخطر</div>
+        </div>
         <div>
           <div style="font-size:1.1rem;font-weight:600">${esc(s.score?.grade||"")}</div>
           <div class="hint" style="margin-top:.2rem">${esc(s.url)} · ${esc(s.mode_ar)} · ${s.duration} ثانية · ملكية: ${s.verified?"متحققة":"غير متحققة"}</div>
@@ -421,6 +425,7 @@ function render(s){
       </div>
       <div class="cards">${cards}</div>
       ${s.score?.excluded?`<div class="hint">${s.score.excluded} نتيجة مستثناة بمخاطرة مقبولة ومش محسوبة في الدرجة.</div>`:""}
+      ${s.score?.out_of_control?`<div class="hint">${s.score.out_of_control} ملاحظة خارج سيطرتك (مسؤولية منصة الاستضافة) ومش محسوبة في الدرجة.</div>`:""}
       ${warns}
       <div class="row" style="margin-top:.8rem">
         <a class="pill" href="/api/scan/${s.id}/report?view=exec" target="_blank">تقرير تنفيذي</a>

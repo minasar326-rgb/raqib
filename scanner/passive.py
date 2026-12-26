@@ -52,6 +52,24 @@ SECURITY_HEADERS = {
 }
 
 
+SHARED_PLATFORMS = (
+    "github.io", "githubusercontent.com", "vercel.app", "netlify.app", "pages.dev",
+    "workers.dev", "herokuapp.com", "web.app", "firebaseapp.com", "blogspot.com",
+    "wordpress.com", "wixsite.com", "weebly.com", "glitch.me", "onrender.com",
+    "azurewebsites.net", "cloudfront.net", "surge.sh", "gitlab.io", "readthedocs.io",
+    "webflow.io", "myshopify.com", "carrd.co", "notion.site", "sites.google.com",
+)
+
+
+def shared_platform(host: str) -> str:
+    """لو النطاق تابع لمنصة استضافة مشتركة، يرجّع اسم المنصة — يعني DNS مش في إيد صاحبه."""
+    h = (host or "").lower()
+    for s in SHARED_PLATFORMS:
+        if h == s or h.endswith("." + s):
+            return s
+    return ""
+
+
 def _mk(fid, title, severity, category, **kw):
     return Finding(id=fid, title=title, severity=severity, category=category, **kw)
 
