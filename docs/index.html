@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>window.RAQIB_API="";</script>
+<title>رَاقِب — فحص أمان المواقع</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --txt:#e6edf3; --muted:#8b949e;
+          --crit:#f85149; --high:#d29922; --med:#e3b341; --low:#58a6ff; --info:#8b949e; --ok:#3fb950; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font-family:"Segoe UI",system-ui,sans-serif; line-height:1.8; }
+  header { padding:2.2rem 1rem 1rem; text-align:center; }
+  header h1 { margin:0; font-size:1.9rem; letter-spacing:-.5px; }
+  header p { color:var(--muted); margin:.4rem 0 0; }
+  main { max-width:54rem; margin:0 auto; padding:1rem; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:1.2rem; margin-bottom:1.2rem; }
+  .row { display:flex; gap:.6rem; flex-wrap:wrap; }
+  input[type=text] { flex:1; min-width:14rem; background:#0d1117; border:1px solid var(--line); color:var(--txt);
+                     border-radius:10px; padding:.85rem 1rem; font-size:1rem; direction:ltr; text-align:left; }
+  button { background:#238636; color:#fff; border:0; border-radius:10px; padding:.85rem 1.4rem; font-size:1rem; cursor:pointer; }
+  button.secondary { background:#21262d; border:1px solid var(--line); }
+  button:disabled { opacity:.55; cursor:not-allowed; }
+  .modes { display:flex; gap:1rem; margin-top:.9rem; flex-wrap:wrap; font-size:.95rem; color:var(--muted); }
+  .modes label { display:flex; gap:.45rem; align-items:center; cursor:pointer; }
+  .hint { color:var(--muted); font-size:.86rem; margin-top:.6rem; }
+  .hero { display:flex; gap:1.2rem; align-items:center; flex-wrap:wrap; }
+  .score { font-size:2.8rem; font-weight:800; line-height:1; }
+  .score small { display:block; font-size:.8rem; font-weight:400; color:var(--muted); }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr)); gap:.6rem; margin-top:1rem; }
+  .card { border:1px solid var(--line); border-radius:10px; text-align:center; padding:.55rem; }
+  .card b { display:block; font-size:1.4rem; }
+  .card span { font-size:.78rem; color:var(--muted); }
+  .finding { border:1px solid var(--line); border-radius:12px; padding:1rem; margin:.8rem 0; background:#0f141b; }
+  .finding h3 { margin:0 0 .3rem; font-size:1rem; }
+  .badge { display:inline-block; font-size:.72rem; padding:.1rem .5rem; border-radius:6px; color:#fff; margin-inline-end:.5rem; }
+  .crit { background:var(--crit); } .high { background:var(--high); } .med { background:var(--med); color:#1f2328; }
+  .low { background:var(--low); } .info { background:var(--info); }
+  pre { background:#010409; border:1px solid var(--line); border-radius:8px; padding:.6rem; overflow-x:auto;
+        direction:ltr; text-align:left; font-size:.78rem; color:#c9d1d9; }
+  .kv { color:var(--muted); font-size:.88rem; margin:.25rem 0; }
+  .kv b { color:var(--txt); }
+  .fix { border-inline-start:3px solid var(--ok); padding-inline-start:.6rem; }
+  .steps { background:#0f141b; border:1px dashed var(--line); border-radius:10px; padding:.9rem; margin-top:.8rem; }
+  .steps code { background:#010409; padding:.15rem .4rem; border-radius:5px; direction:ltr; display:inline-block; }
+  .bar { height:6px; background:#21262d; border-radius:4px; overflow:hidden; margin-top:.8rem; }
+  .bar i { display:block; height:100%; width:30%; background:var(--ok); animation:move 1.2s infinite; }
+  @keyframes move { 0%{margin-inline-start:-30%} 100%{margin-inline-start:100%} }
+  .warn { color:var(--high); font-size:.86rem; }
+  footer { text-align:center; color:var(--muted); font-size:.8rem; padding:2rem 1rem; }
+  a { color:var(--low); }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>رَاقِب</h1>
+  <p>منصة عربية لفحص أمان المواقع — ثغرات، درجة خطورة، طريقة الاستغلال، وطريقة الإصلاح</p>
+</header>
+<main>
+  <div class="panel">
+    <div class="row">
+      <input id="target" type="text" placeholder="example.com" autocomplete="off">
+      <button id="go">افحص الموقع</button>
+    </div>
+    <div class="modes">
+      <label><input type="radio" name="mode" value="passive" checked> فحص سلبي (بيشتغل فورًا)</label>
+      <label><input type="radio" name="mode" value="active"> فحص نشط بمحرك Nuclei (بعد إثبات ملكية النطاق)</label>
+    </div>
+    <div class="hint">الفحص السلبي بيقرأ بيانات عامة فقط: هيدرز، شهادة، كوكيز، ملفات مكشوفة، أسرار في الجافاسكريبت، DNS. الفحص النشط محتاج إثبات ملكية الأول.</div>
+    <div id="verifyBox" class="steps hidden"></div>
+  </div>
+
+  <div id="status" class="panel hidden">
+    <div id="statusText">جاري الفحص…</div>
+    <div class="bar"><i></i></div>
+  </div>
+
+  <div id="result"></div>
+</main>
+<footer>
+  استخدم المنصة على مواقعك فقط. الفحص النشط بيشتغل بعد إثبات الملكية. مبني على Nuclei + NVD + EPSS + CISA KEV.
+</footer>
+
+<script>
+const API = (location.hostname.endsWith("github.io") ? (window.RAQIB_API || "") : "");
+const $ = s => document.querySelector(s);
+const sevAr = {critical:"حرجة", high:"عالية", medium:"متوسطة", low:"منخفضة", info:"معلومة"};
+const sevCls = {critical:"crit", high:"high", medium:"med", low:"low", info:"info"};
+
+document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener("change", async () => {
+  const box = $("#verifyBox");
+  if (r.value !== "active" || !r.checked) { box.classList.add("hidden"); return; }
+  const host = ($("#target").value || "").trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  if (!host) { box.classList.remove("hidden"); box.innerHTML = "اكتب النطاق الأول عشان نطلع لك كود التحقق."; return; }
+  box.classList.remove("hidden"); box.innerHTML = "بنطلع كود التحقق…";
+  try {
+    const v = await (await fetch(API + "/api/verify/" + encodeURIComponent(host))).json();
+    box.innerHTML = `
+      <div><b>إثبات الملكية لـ <code>${host}</code></b> — ${v.verified ? '<span style="color:var(--ok)">✅ متأكد بالفعل</span>' : 'لسه مش متأكد'}</div>
+      <div class="kv" style="margin-top:.5rem">الطريقة ١ — ملف على الموقع:</div>
+      <div class="kv">أنشئ الملف <code>/.well-known/raqib-verify.txt</code> وحط جواه:</div>
+      <pre>${v.token}</pre>
+      <div class="kv">الطريقة ٢ — سجل DNS:</div>
+      <div class="kv">أضف TXT على <code>_raqib.${host}</code> بالقيمة <code>${v.token}</code></div>
+      <button class="secondary" id="recheck">تحقق تاني</button>`;
+    $("#recheck").onclick = () => document.querySelector('input[value=active]').dispatchEvent(new Event("change"));
+  } catch (e) {
+    box.innerHTML = "تعذّر جلب كود التحقق. تأكد إن السيرفر شغال.";
+  }
+}));
+
+$("#go").onclick = async () => {
+  const url = ($("#target").value || "").trim();
+  if (!url) return;
+  const useActive = document.querySelector('input[name=mode]:checked').value === "active";
+  $("#result").innerHTML = ""; $("#status").classList.remove("hidden"); $("#statusText").textContent = "بنبدأ الفحص…";
+  $("#go").disabled = true;
+  try {
+    const r = await fetch(API + "/api/scan", {method:"POST", headers:{"Content-Type":"application/json"},
+                          body: JSON.stringify({url, active: useActive})});
+    const data = await r.json();
+    if (!r.ok) { $("#status").classList.add("hidden"); $("#result").innerHTML = `<div class="panel warn">${data.detail || "خطأ"}</div>`; $("#go").disabled = false; return; }
+    poll(data.id);
+  } catch (e) {
+    $("#status").classList.add("hidden");
+    $("#result").innerHTML = `<div class="panel warn">تعذّر الاتصال بالسيرفر. (${e})</div>`;
+    $("#go").disabled = false;
+  }
+};
+
+async function poll(id) {
+  for (let i = 0; i < 240; i++) {
+    const s = await (await fetch(API + "/api/scan/" + id)).json();
+    $("#statusText").textContent = s.progress || s.status;
+    if (s.status === "done") { render(s); $("#status").classList.add("hidden"); $("#go").disabled = false; return; }
+    if (s.status === "error") { $("#status").classList.add("hidden"); $("#result").innerHTML = `<div class="panel warn">${s.error}</div>`; $("#go").disabled = false; return; }
+    await new Promise(r => setTimeout(r, 1200));
+  }
+  $("#status").classList.add("hidden"); $("#go").disabled = false;
+}
+
+function render(s) {
+  const c = s.score?.counts || {};
+  const risk = s.score?.risk ?? 0;
+  const color = risk >= 70 ? "var(--crit)" : risk >= 45 ? "var(--high)" : risk >= 20 ? "var(--med)" : "var(--ok)";
+  const cards = ["critical","high","medium","low","info"].map(k =>
+    `<div class="card"><b style="color:var(--${k==='medium'?'med':k==='critical'?'crit':k})">${c[k]||0}</b><span>${sevAr[k]}</span></div>`).join("");
+  const items = (s.findings || []).map((f, i) => `
+    <article class="finding">
+      <h3><span class="badge ${sevCls[f.severity]||'info'}">${sevAr[f.severity]||f.severity}</span>${i+1}. ${esc(f.title)}</h3>
+      ${f.cve || f.cvss ? `<div class="kv">${f.cve ? "CVE: "+esc(f.cve) : ""}${f.cvss != null ? " · CVSS: "+f.cvss : ""}${f.epss != null ? " · EPSS: "+(f.epss*100).toFixed(1)+"%" : ""}${f.in_kev ? " · <b style='color:var(--crit)'>مستغلة فعليًا (KEV)</b>" : ""}</div>` : ""}
+      ${f.description ? `<div class="kv">${esc(f.description)}</div>` : ""}
+      ${f.evidence ? `<pre>${esc(f.evidence)}</pre>` : ""}
+      ${f.impact ? `<div class="kv"><b>الأثر:</b> ${esc(f.impact)}</div>` : ""}
+      ${f.exploit ? `<div class="kv"><b>إزاي تتستغل:</b> ${esc(f.exploit)}</div>` : ""}
+      ${f.fix ? `<div class="kv fix"><b>إزاي تتقفل:</b> ${esc(f.fix)}</div>` : ""}
+      ${(f.refs && f.refs.length) ? `<div class="kv"><b>مراجع:</b> ${f.refs.slice(0,3).map(r=>`<a href="${esc(r)}" target="_blank" rel="noopener">${esc(r)}</a>`).join(" · ")}</div>` : ""}
+    </article>`).join("");
+  const warns = (s.warnings || []).map(w => `<div class="warn">${esc(w)}</div>`).join("");
+  $("#result").innerHTML = `
+    <div class="panel">
+      <div class="hero">
+        <div class="score" style="color:${color}">${risk}<small>من 100</small></div>
+        <div>
+          <div style="font-size:1.1rem;font-weight:600">${esc(s.score?.grade || "")}</div>
+          <div class="kv">الهدف: <bdi dir="ltr">${esc(s.url)}</bdi> · ${esc(s.mode_ar||"")} · ${s.findings.length} ملاحظة</div>
+        </div>
+      </div>
+      <div class="cards">${cards}</div>
+      ${warns}
+      <div style="margin-top:1rem">
+        <a href="${API}/api/scan/${s.id}/report" target="_blank"><button class="secondary">تقرير كامل (HTML)</button></a>
+        <a href="${API}/api/scan/${s.id}/report?download=1"><button class="secondary">تنزيل التقرير</button></a>
+        <button class="secondary" onclick="window.print()">طباعة / حفظ PDF</button>
+      </div>
+    </div>
+    ${items || '<div class="panel">مافيش ملاحظات في النطاق ده 👌</div>'}`;
+}
+function esc(x){ return String(x==null?"":x).replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m])); }
+</script>
+</body>
+</html>
