@@ -44,6 +44,7 @@ class ScanReq(BaseModel):
     active: bool = False
     criticality: str = "high"
     exposure: str = "public"
+    webhook: str = ""          # اختياري: إشعار فوري بعد الفحص (Integrations)
 
 
 def verify_token(host: str) -> str:
@@ -248,6 +249,18 @@ async def start_scan(req: ScanReq, request: Request):
     scan = await execute_scan(url, host, netloc, req.active, req.criticality, req.exposure)
     if not scan.get("ok"):
         raise HTTPException(400, scan.get("error", "فشل الفحص"))
+    if req.webhook.startswith("https://"):
+        try:
+            async with httpx.AsyncClient(timeout=10) as c:
+                await c.post(req.webhook, json={
+                    "event": "scan.completed", "host": host, "scan_id": scan["id"],
+                    "risk": scan["score"].get("risk"), "grade": scan["score"].get("grade"),
+                    "findings": len(scan["findings"]), "change": scan.get("change", {}),
+                    "report": f"{os.environ.get('RAQIB_PUBLIC_URL','')}/api/scan/{scan['id']}/report",
+                })
+            scan["webhook_sent"] = True
+        except Exception as e:
+            scan["webhook_sent"] = False
     try:
         hist = await store.history(host, 1)
         scan["change"] = store.compare(hist[0] if hist else None, scan)
