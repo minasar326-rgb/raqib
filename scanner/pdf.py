@@ -9,11 +9,23 @@ from fpdf import FPDF
 from .models import SEVERITY_AR
 
 BASE = Path(__file__).resolve().parent.parent
-FONT = str(BASE / "assets" / "fonts" / "NotoSansArabic-Regular.ttf")
-FONT_B = str(BASE / "assets" / "fonts" / "NotoSansArabic-Bold.ttf")
+FONT = str(BASE / "assets" / "fonts" / "RaqibSans-Regular.ttf")
+FONT_B = str(BASE / "assets" / "fonts" / "RaqibSans-Bold.ttf")
+def _fonts(pdf):
+    """خط واحد بيغطي العربي واللاتيني مع بعض (IBM Plex Sans Arabic)."""
+    pdf.add_font("ar", "", FONT)
+    pdf.add_font("ar", "B", FONT_B)
 COLORS = {"critical": (180, 35, 24), "high": (217, 119, 6), "medium": (183, 121, 31),
           "low": (9, 105, 218), "info": (87, 96, 106)}
 CONF_AR = {"confirmed": "مؤكد", "probable": "مرجّح", "needs_review": "يحتاج مراجعة"}
+
+
+def _num(v):
+    try:
+        f = float(v)
+        return str(int(f)) if f == int(f) else str(round(f, 1))
+    except Exception:
+        return str(v)
 
 
 def _ar(t):
@@ -37,10 +49,11 @@ class Report(FPDF):
         self.cell(0, 6, _ar(f"صفحة {self.page_no()}"), align="C")
 
 
-def build_pdf(scan) -> bytes:
+def build_pdf(scan, view="tech") -> bytes:
+    if view == "exec":
+        return _build_exec(scan)
     pdf = Report(orientation="P", unit="mm", format="A4")
-    pdf.add_font("ar", "", FONT)
-    pdf.add_font("ar", "B", FONT_B)
+    _fonts(pdf)
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
     W = pdf.w - 30
@@ -62,7 +75,7 @@ def build_pdf(scan) -> bytes:
     pdf.set_font("ar", "B", 26)
     col = COLORS["critical"] if risk >= 75 else COLORS["high"] if risk >= 50 else COLORS["medium"] if risk >= 25 else (26, 127, 55)
     pdf.set_text_color(*col)
-    pdf.cell(W, 14, _ar(f"درجة الخطورة {risk} من 100 — {score.get('grade','')}"), align="R", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(W, 14, _ar(f"درجة الخطورة {_num(risk)} من 100 — {score.get('grade','')}"), align="R", new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("ar", "", 9)
     pdf.set_text_color(90, 90, 90)
     pdf.set_x(pdf.l_margin)
@@ -128,4 +141,113 @@ def build_pdf(scan) -> bytes:
     for n in notes:
         pdf.set_x(pdf.l_margin)
         pdf.multi_cell(W, 5, _ar("• " + n), align="R", new_x="LMARGIN", new_y="NEXT")
+    return bytes(pdf.output())
+
+
+def _build_exec(scan) -> bytes:
+    """تقرير تنفيذي قصير: القرار مش التفاصيل."""
+    pdf = Report(orientation="P", unit="mm", format="A4")
+    _fonts(pdf)
+    pdf.set_auto_page_break(auto=True, margin=15)
+    pdf.add_page()
+    W = pdf.w - 30
+
+    pdf.set_font("ar", "B", 18)
+    pdf.set_text_color(20, 20, 20)
+    pdf.cell(W, 10, _ar("تقرير إداري تنفيذي"), align="R", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("ar", "", 10)
+    pdf.set_text_color(90, 90, 90)
+    when = datetime.datetime.fromtimestamp(scan.get("created", 0)).strftime("%Y-%m-%d %H:%M")
+    pdf.cell(W, 6, _ar(f"الهدف: {scan.get('url','')}"), align="R", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(W, 6, _ar(f"التاريخ: {when} · المنظمة: {scan.get('org_name') or '—'}"), align="R",
+             new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(4)
+
+    score = scan.get("score", {})
+    risk = score.get("risk", 0)
+    col = COLORS["critical"] if risk >= 75 else COLORS["high"] if risk >= 50 else COLORS["medium"] if risk >= 25 else (26, 127, 55)
+    pdf.set_font("ar", "B", 24)
+    pdf.set_text_color(*col)
+    pdf.cell(W, 13, _ar(f"درجة الخطورة {_num(risk)} من 100 — {score.get('grade','')}"), align="R",
+             new_x="LMARGIN", new_y="NEXT")
+    counts = score.get("counts", {})
+    pdf.set_font("ar", "", 10)
+    pdf.set_text_color(60, 60, 60)
+    pdf.cell(W, 7, _ar(" · ".join(f"{SEVERITY_AR[k]}: {counts.get(k,0)}" for k in ("critical", "high", "medium", "low"))),
+             align="R", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(2)
+
+    f_list = sorted(scan.get("findings", []),
+                    key=lambda x: (x.get("risk") or {}).get("score", 0), reverse=True)[:6]
+    pdf.set_font("ar", "B", 12)
+    pdf.set_text_color(30, 30, 30)
+    pdf.cell(W, 8, _ar("أهم المخاطر على الأعمال"), align="R", new_x="LMARGIN", new_y="NEXT")
+    for i, f in enumerate(f_list, 1):
+        sev = f.get("severity", "info")
+        pdf.set_font("ar", "B", 10)
+        pdf.set_text_color(*COLORS.get(sev, (90, 90, 90)))
+        pdf.set_x(pdf.l_margin)
+        pdf.multi_cell(W, 6, _ar(f"{i}. {f.get('title','')} — {SEVERITY_AR.get(sev,sev)} · "
+                                 f"{_num((f.get('risk') or {}).get('score','—'))} من 100"),
+                       align="R", new_x="LMARGIN", new_y="NEXT")
+        a = f.get("ai") or {}
+        pdf.set_font("ar", "", 9)
+        pdf.set_text_color(60, 60, 60)
+        pdf.set_x(pdf.l_margin)
+        pdf.multi_cell(W, 5.2, _ar("الأثر: " + (a.get("impact") or f.get("impact") or "")[:260]),
+                       align="R", new_x="LMARGIN", new_y="NEXT")
+        pdf.ln(1)
+
+    pdf.ln(2)
+    pdf.set_font("ar", "B", 12)
+    pdf.set_text_color(30, 30, 30)
+    pdf.cell(W, 8, _ar("القرارات المطلوبة"), align="R", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("ar", "", 9)
+    pdf.set_text_color(60, 60, 60)
+    for f in f_list[:5]:
+        a = f.get("ai") or {}
+        pdf.set_x(pdf.l_margin)
+        pdf.multi_cell(W, 5.2, _ar(f"• {f.get('title','')}: " + (a.get("fix") or f.get("fix") or "")[:200]),
+                       align="R", new_x="LMARGIN", new_y="NEXT")
+
+    p = scan.get("posture") or {}
+    if p.get("checks"):
+        pdf.ln(2)
+        pdf.set_font("ar", "B", 12)
+        pdf.set_text_color(30, 30, 30)
+        pdf.cell(W, 8, _ar("وضع البنية التحتية"), align="R", new_x="LMARGIN", new_y="NEXT")
+        s = p.get("summary", {})
+        pdf.set_font("ar", "", 9)
+        pdf.set_text_color(60, 60, 60)
+        pdf.set_x(pdf.l_margin)
+        pdf.multi_cell(W, 5.2, _ar(f"المزوّد: {p.get('provider') or 'غير معروف'} · سليم {s.get('pass',0)} · "
+                                   f"تحتاج مراجعة {s.get('warn',0)} · خلل {s.get('fail',0)} · التقييم: {p.get('grade','')}"),
+                       align="R", new_x="LMARGIN", new_y="NEXT")
+        for c in p.get("checks", [])[:8]:
+            if c.get("status") == "pass":
+                continue
+            pdf.set_x(pdf.l_margin)
+            pdf.multi_cell(W, 5, _ar(f"• {c.get('title')}: {c.get('detail')}"), align="R",
+                           new_x="LMARGIN", new_y="NEXT")
+
+    cs = scan.get("compliance_summary") or {}
+    ow = (cs.get("owasp") or {}).get("controls") or []
+    if ow:
+        pdf.ln(2)
+        pdf.set_font("ar", "B", 12)
+        pdf.set_text_color(30, 30, 30)
+        pdf.cell(W, 8, _ar("الالتزام بالمعايير — OWASP Top 10"), align="R", new_x="LMARGIN", new_y="NEXT")
+        pdf.set_font("ar", "", 9)
+        pdf.set_text_color(60, 60, 60)
+        for c in ow:
+            pdf.set_x(pdf.l_margin)
+            pdf.multi_cell(W, 5, _ar(f"• {c.get('id')} {c.get('name')} — {c.get('count')} نتيجة"), align="R",
+                           new_x="LMARGIN", new_y="NEXT")
+
+    pdf.ln(3)
+    pdf.set_font("ar", "", 8)
+    pdf.set_text_color(110, 110, 110)
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(W, 4.6, _ar("التفاصيل التقنية والأدلة في التقرير الفني. الفحص النشط وفحص الصلاحيات "
+                               "بيشتغلوا فقط بعد إثبات ملكية النطاق."), align="R", new_x="LMARGIN", new_y="NEXT")
     return bytes(pdf.output())
