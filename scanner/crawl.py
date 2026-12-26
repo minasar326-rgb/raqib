@@ -308,7 +308,7 @@ async def run_crawl(client, base, start_url, start_html, findings, allow_probing
                             evidence=urls("page-sourcemap-exposed") + " — " + detail("page-sourcemap-exposed"),
                             impact="تسريب الكود المصدري ومسارات داخلية وأسماء متغيرات بتسهّل الاستغلال.",
                             fix="شيل sourceMappingURL من نسخة الإنتاج أو احمي ملفات .map."))
-    if "js-google-key" in agg:
+    if "js-google-key" in agg and not any(f.id.startswith("secret-google_api_key") for f in findings):
         findings.append(_mk("js-google-key", "مفتاح Google/Firebase ظاهر في الواجهة", "info", "secrets",
                             description="مفتاح من نوع AIza (Google/Firebase) موجود في ملف الجافاسكريبت. "
                                         "ده طبيعي ومتوقع في أي تطبيق Firebase ويبان لكل زائر بالتصميم.",
