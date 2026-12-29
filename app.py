@@ -437,6 +437,7 @@ async def execute_scan(url, host, netloc, use_active, criticality="high", exposu
         "findings": dicts,
         "score": score,
         "posture": posture,
+        "recon": res.get("recon", {}),
         "compliance_summary": compliance.summary(dicts),
         "exceptions_applied": exc_n,
         "platform": scan_platform,
