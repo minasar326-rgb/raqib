@@ -460,6 +460,7 @@ async def run_passive(domain: str, url: str, progress=None, allow_probing: bool 
     https_url = url if parsed.scheme == "https" else "https://" + parsed.netloc + parsed.path
     http_url = "http://" + parsed.netloc + parsed.path
     headers_out = {}
+    recon_out = {}
     async with httpx.AsyncClient(timeout=TIMEOUT, headers={"User-Agent": UA}, verify=True) as client:
         resp = await _get(client, https_url)
         if resp is None:
@@ -478,6 +479,21 @@ async def run_passive(domain: str, url: str, progress=None, allow_probing: bool 
         if progress: await progress("الهيدرز والكوكيز")
         check_headers(resp, https_url if parsed.scheme == "https" else None, findings)
         check_cookies(resp, findings)
+        if progress: await progress("تفكيك سياسات CSP وHSTS وReferrer")
+        from . import policy as _pol
+        _pol.check_csp(headers_out.get("content-security-policy", ""), findings)
+        _pol.check_headers_deep(headers_out, https_url, findings)
+        _pol.check_cookies_deep(resp, https_url, findings)
+        if progress: await progress("تحقق CORS بهيدر Origin واحد")
+        try:
+            await _pol.check_cors(client, final_url, findings)
+        except Exception:
+            pass
+        if progress: await progress("تفاصيل الشهادة وقبول الإصدارات القديمة")
+        try:
+            await asyncio.to_thread(_pol.check_tls_deep, parsed.hostname, findings)
+        except Exception:
+            pass
         if progress: await progress("شهادة TLS")
         await asyncio.to_thread(check_tls, parsed.hostname, findings)
         if allow_probing:
@@ -490,6 +506,14 @@ async def run_passive(domain: str, url: str, progress=None, allow_probing: bool 
             await check_firebase(client, resp, findings)
         if progress: await progress("DNS وSPF وDMARC")
         await check_dns(client, parsed.hostname, findings)
+        if progress: await progress("استطلاع سلبي أعمق (بريد، نطاقات فرعية، تقنيات)")
+        try:
+            from . import recon as _recon
+            js_urls = [urljoin(base, u) for u in
+                       re.findall(r'<script[^>]+src=["\']([^"\']+)["\']', resp.text or "", re.I)[:12]]
+            recon_out = await _recon.run(client, parsed.hostname, base, resp, js_urls, findings, progress=progress)
+        except Exception:
+            recon_out = {}
         if progress: await progress("الإضافات")
         await run_plugins(Ctx(client, base, parsed.hostname, final_url, resp, findings), progress=progress)
         if progress: await progress("الزحف على الصفحات وتحليل الجافاسكريبت")
@@ -520,4 +544,5 @@ async def run_passive(domain: str, url: str, progress=None, allow_probing: bool 
         "content_type": headers_out.get("content-type", "—"),
         "headers": headers_out,
     }
-    return {"ok": True, "meta": meta, "findings": findings, "probed": allow_probing}
+    return {"ok": True, "meta": meta, "findings": findings, "probed": allow_probing,
+            "recon": recon_out}

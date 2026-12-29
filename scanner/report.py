@@ -127,6 +127,45 @@ def _posture_table(p):
             f"<tbody>{rows}</tbody></table>")
 
 
+def _recon_panel(r):
+    """سطح الهجوم المكتشف بالاستطلاع السلبي: نطاقات فرعية، تقنيات، بريد، تسجيل، أرشيف."""
+    if not r:
+        return ""
+    rows = []
+    sub = r.get("subdomains") or {}
+    if sub:
+        rows.append(("نطاقات فرعية (سجلات الشفافية)", f"{sub.get('count', 0)} اسم · {len(sub.get('alive') or [])} بيرد",
+                     " · ".join((sub.get("alive") or [])[:8]) or "—"))
+        if sub.get("takeover"):
+            rows.append(("احتمال اختطاف نطاق فرعي", "خطر", " · ".join(sub["takeover"][:6])))
+    tech = r.get("tech") or {}
+    if tech:
+        rows.append(("التقنيات والإصدارات", f"{len(tech)} مكوّن",
+                     " · ".join(f"{k} {v}".strip() for k, v in list(tech.items())[:10])))
+    dns = r.get("dns") or {}
+    if dns:
+        rows.append(("البريد وDNS", dns.get("provider") or "غير محدد",
+                     "MX: " + " · ".join((dns.get("mx") or [])[:3]) +
+                     (" | DKIM: " + ", ".join(dns.get("dkim") or []) if dns.get("dkim") else " | DKIM: غير موجود")))
+    w = r.get("whois") or {}
+    if w:
+        rows.append(("تسجيل النطاق", w.get("registrar") or "مخفي",
+                     f"ينتهي: {(w.get('expires') or '—')[:10]}"))
+    wb = r.get("wayback") or {}
+    if wb:
+        rows.append(("أرشيف الويب", f"{wb.get('paths', 0)} مسار",
+                     " · ".join((wb.get("flagged") or [])[:6]) or "—"))
+    if r.get("waf"):
+        rows.append(("حماية أمام الموقع", r["waf"], "CDN/WAF"))
+    if not rows:
+        return ""
+    body = "".join(f"<tr><td>{_e(a)}</td><td>{_e(b)}</td><td class='meta' dir='ltr'>{_e(c)}</td></tr>"
+                   for a, b, c in rows)
+    return ("<p class='sub'>اللي الموقع بيقوله عن نفسه من غير أي اختبار هجومي.</p>"
+            "<table><thead><tr><th>البند</th><th>النتيجة</th><th>التفصيل</th></tr></thead>"
+            f"<tbody>{body}</tbody></table>")
+
+
 def _compliance_summary(cs):
     if not cs:
         return ""
@@ -195,6 +234,8 @@ def _exec_body(scan):
   <ol>{actions or '<li>لا يوجد إجراء عاجل.</li>'}</ol>
   <h2>وضع البنية التحتية والسحابة</h2>
   {_posture_table(scan.get('posture'))}
+  <h2>سطح الهجوم (استطلاع سلبي)</h2>
+  {_recon_panel(scan.get('recon')) or '<p>مافيش بيانات استطلاع في الفحص ده.</p>'}
   <h2>الالتزام بالمعايير</h2>
   {_compliance_summary(scan.get('compliance_summary')) or '<p>مافيش بنود متأثرة.</p>'}
 """
@@ -267,6 +308,8 @@ def _tech_body(scan):
   {('<p class="sub">دي بتتبعت من السيرفر اللي مستضيف الموقع مش من كودك. الحل الكامل دومين خاص + استضافة تتحكم في الهيدرز.</p>' + _blocks(hosting, len(owner) + 1)) if hosting else '<p>مافيش.</p>'}
   <h2>وضع البنية التحتية والسحابة</h2>
   {_posture_table(scan.get('posture'))}
+  <h2>سطح الهجوم (استطلاع سلبي)</h2>
+  {_recon_panel(scan.get('recon')) or '<p>مافيش بيانات استطلاع في الفحص ده.</p>'}
   <h2>ربط المعايير (OWASP / ASVS / WSTG / CWE)</h2>
   {_compliance_summary(scan.get('compliance_summary')) or '<p>مافيش بنود متأثرة.</p>'}
 """
