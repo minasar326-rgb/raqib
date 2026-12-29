@@ -461,7 +461,7 @@ def fingerprint(html, headers, js_urls, findings):
             found[name] = ver
             if safe and _vtuple(ver) < _vtuple(safe):
                 outdated.append((name, ver, safe, cves))
-    for name, pat, safe in CMS_HINTS:
+    for pat, name, safe in CMS_HINTS:
         m = re.search(pat, html, re.I)
         if m:
             ver = m.group(1) if m.groups() else ""
